@@ -1,0 +1,42 @@
+{
+  "name": "la-corona-tablero",
+  "private": true,
+  "version": "1.0.0",
+  "description": "La Corona — tablero virtual multijugador online",
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "npm run dev --workspace server & npm run dev --workspace client",
+    "dev:server": "npm run dev --workspace server",
+    "dev:client": "npm run dev --workspace client",
+    "build": "npm run build:server && npm run build:client",
+    "build:server": "npm run db:generate && npm run build --workspace server",
+    "build:client": "npm run build --workspace client",
+    "start": "npm run start --workspace server",
+    "start:server": "npm run db:deploy && npm run start --workspace server",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "typecheck": "tsc -p shared --noEmit && tsc -p server --noEmit && tsc -p client --noEmit",
+    "test": "vitest run"
+  },
+  "prisma": {
+    "schema": "prisma/schema.prisma"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3",
+    "vitest": "^3.2.4",
+    "socket.io-client": "^4.8.1"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.3",
+    "prisma": "6.19.3"
+  }
+}

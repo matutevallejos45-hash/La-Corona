@@ -1,0 +1,383 @@
+{
+  "format": "bluelock-5e-character",
+  "exportedAt": "2026-12-19T19:41:29.278Z",
+  "character": {
+    "schemaVersion": 1,
+    "nombre": "Leo",
+    "apellido": "Vega",
+    "edad": 18,
+    "nivel": 6,
+    "ego": 1,
+    "rolls": [
+      {
+        "id": "rmxutp16m7btox",
+        "dice": [
+          1,
+          1,
+          9
+        ],
+        "droppedIndex": 1,
+        "total": 30
+      },
+      {
+        "id": "rmxutp16m85bg2",
+        "dice": [
+          5,
+          8,
+          7
+        ],
+        "droppedIndex": 0,
+        "total": 45
+      },
+      {
+        "id": "rmxutp16m9bhyb",
+        "dice": [
+          7,
+          3,
+          3
+        ],
+        "droppedIndex": 2,
+        "total": 30
+      },
+      {
+        "id": "rmxutp16ma3k2g",
+        "dice": [
+          6,
+          10,
+          5
+        ],
+        "droppedIndex": 2,
+        "total": 48
+      },
+      {
+        "id": "rmxutp16mbdny1",
+        "dice": [
+          3,
+          5,
+          3
+        ],
+        "droppedIndex": 2,
+        "total": 24
+      },
+      {
+        "id": "rmxutp16mc1n8r",
+        "dice": [
+          5,
+          5,
+          8
+        ],
+        "droppedIndex": 1,
+        "total": 39
+      }
+    ],
+    "assignment": {
+      "SPEED": "rmxutp16m7btox",
+      "DEFENSE": "rmxutp16m85bg2",
+      "PASS": "rmxutp16m9bhyb",
+      "DRIBBLE": "rmxutp16ma3k2g",
+      "SHOOT": "rmxutp16mbdny1",
+      "OFFENSE": "rmxutp16mc1n8r"
+    },
+    "adjustments": {
+      "SPEED": 0,
+      "DEFENSE": 0,
+      "PASS": 0,
+      "DRIBBLE": 0,
+      "SHOOT": 0,
+      "OFFENSE": 0
+    },
+    "skills": [
+      "marcaje"
+    ],
+    "narrative": {
+      "historia": "",
+      "gustos": "",
+      "disgustos": "",
+      "conexiones": "",
+      "objetivos": "",
+      "arma": ""
+    },
+    "completed": true
+  },
+  "calculado": {
+    "bonificacionCompetencia": 3,
+    "estadisticas": {
+      "SPEED": {
+        "valor": 30,
+        "tirada": 30,
+        "ajuste": 0,
+        "rango": "F",
+        "modificador": 0
+      },
+      "DEFENSE": {
+        "valor": 45,
+        "tirada": 45,
+        "ajuste": 0,
+        "rango": "E",
+        "modificador": 1
+      },
+      "PASS": {
+        "valor": 30,
+        "tirada": 30,
+        "ajuste": 0,
+        "rango": "F",
+        "modificador": 0
+      },
+      "DRIBBLE": {
+        "valor": 48,
+        "tirada": 48,
+        "ajuste": 0,
+        "rango": "E",
+        "modificador": 1
+      },
+      "SHOOT": {
+        "valor": 24,
+        "tirada": 24,
+        "ajuste": 0,
+        "rango": "G",
+        "modificador": -1
+      },
+      "OFFENSE": {
+        "valor": 39,
+        "tirada": 39,
+        "ajuste": 0,
+        "rango": "F",
+        "modificador": 0
+      }
+    },
+    "skills": [
+      {
+        "skill": "Aceleración",
+        "atributo": "SPEED",
+        "modificadorAtributo": 0,
+        "competente": false,
+        "competencia": 0,
+        "total": 0
+      },
+      {
+        "skill": "Velocidad máxima",
+        "atributo": "SPEED",
+        "modificadorAtributo": 0,
+        "competente": false,
+        "competencia": 0,
+        "total": 0
+      },
+      {
+        "skill": "Cambio de dirección",
+        "atributo": "SPEED",
+        "modificadorAtributo": 0,
+        "competente": false,
+        "competencia": 0,
+        "total": 0
+      },
+      {
+        "skill": "Explosividad",
+        "atributo": "SPEED",
+        "modificadorAtributo": 0,
+        "competente": false,
+        "competencia": 0,
+        "total": 0
+      },
+      {
+        "skill": "Marcaje",
+        "atributo": "DEFENSE",
+        "modificadorAtributo": 1,
+        "competente": true,
+        "competencia": 3,
+        "total": 4
+      },
+      {
+        "skill": "Recuperación de balón",
+        "atributo": "DEFENSE",
+        "modificadorAtributo": 1,
+        "competente": false,
+        "competencia": 0,
+        "total": 1
+      },
+      {
+        "skill": "Intercepción",
+        "atributo": "DEFENSE",
+        "modificadorAtributo": 1,
+        "competente": false,
+        "competencia": 0,
+        "total": 1
+      },
+      {
+        "skill": "Bloqueo",
+        "atributo": "DEFENSE",
+        "modificadorAtributo": 1,
+        "competente": false,
+        "competencia": 0,
+        "total": 1
+      },
+      {
+        "skill": "Entrada defensiva",
+        "atributo": "DEFENSE",
+        "modificadorAtributo": 1,
+        "competente": false,
+        "competencia": 0,
+        "total": 1
+      },
+      {
+        "skill": "Pase corto",
+        "atributo": "PASS",
+        "modificadorAtributo": 0,
+        "competente": false,
+        "competencia": 0,
+        "total": 0
+      },
+      {
+        "skill": "Pase largo",
+        "atributo": "PASS",
+        "modificadorAtributo": 0,
+        "competente": false,
+        "competencia": 0,
+        "total": 0
+      },
+      {
+        "skill": "Pase filtrado",
+        "atributo": "PASS",
+        "modificadorAtributo": 0,
+        "competente": false,
+        "competencia": 0,
+        "total": 0
+      },
+      {
+        "skill": "Centros",
+        "atributo": "PASS",
+        "modificadorAtributo": 0,
+        "competente": false,
+        "competencia": 0,
+        "total": 0
+      },
+      {
+        "skill": "Pase de primera intención",
+        "atributo": "PASS",
+        "modificadorAtributo": 0,
+        "competente": false,
+        "competencia": 0,
+        "total": 0
+      },
+      {
+        "skill": "Control de balón",
+        "atributo": "DRIBBLE",
+        "modificadorAtributo": 1,
+        "competente": false,
+        "competencia": 0,
+        "total": 1
+      },
+      {
+        "skill": "Regate uno contra uno",
+        "atributo": "DRIBBLE",
+        "modificadorAtributo": 1,
+        "competente": false,
+        "competencia": 0,
+        "total": 1
+      },
+      {
+        "skill": "Fintas",
+        "atributo": "DRIBBLE",
+        "modificadorAtributo": 1,
+        "competente": false,
+        "competencia": 0,
+        "total": 1
+      },
+      {
+        "skill": "Conducción",
+        "atributo": "DRIBBLE",
+        "modificadorAtributo": 1,
+        "competente": false,
+        "competencia": 0,
+        "total": 1
+      },
+      {
+        "skill": "Protección del balón",
+        "atributo": "DRIBBLE",
+        "modificadorAtributo": 1,
+        "competente": false,
+        "competencia": 0,
+        "total": 1
+      },
+      {
+        "skill": "Potencia de disparo",
+        "atributo": "SHOOT",
+        "modificadorAtributo": -1,
+        "competente": false,
+        "competencia": 0,
+        "total": -1
+      },
+      {
+        "skill": "Precisión",
+        "atributo": "SHOOT",
+        "modificadorAtributo": -1,
+        "competente": false,
+        "competencia": 0,
+        "total": -1
+      },
+      {
+        "skill": "Definición",
+        "atributo": "SHOOT",
+        "modificadorAtributo": -1,
+        "competente": false,
+        "competencia": 0,
+        "total": -1
+      },
+      {
+        "skill": "Voleas",
+        "atributo": "SHOOT",
+        "modificadorAtributo": -1,
+        "competente": false,
+        "competencia": 0,
+        "total": -1
+      },
+      {
+        "skill": "Remates de cabeza",
+        "atributo": "SHOOT",
+        "modificadorAtributo": -1,
+        "competente": false,
+        "competencia": 0,
+        "total": -1
+      },
+      {
+        "skill": "Posicionamiento",
+        "atributo": "OFFENSE",
+        "modificadorAtributo": 0,
+        "competente": false,
+        "competencia": 0,
+        "total": 0
+      },
+      {
+        "skill": "Desmarque",
+        "atributo": "OFFENSE",
+        "modificadorAtributo": 0,
+        "competente": false,
+        "competencia": 0,
+        "total": 0
+      },
+      {
+        "skill": "Lectura de espacios",
+        "atributo": "OFFENSE",
+        "modificadorAtributo": 0,
+        "competente": false,
+        "competencia": 0,
+        "total": 0
+      },
+      {
+        "skill": "Anticipación",
+        "atributo": "OFFENSE",
+        "modificadorAtributo": 0,
+        "competente": false,
+        "competencia": 0,
+        "total": 0
+      },
+      {
+        "skill": "Instinto goleador",
+        "atributo": "OFFENSE",
+        "modificadorAtributo": 0,
+        "competente": false,
+        "competencia": 0,
+        "total": 0
+      }
+    ]
+  }
+}

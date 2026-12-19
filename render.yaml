@@ -1,0 +1,32 @@
+# Blueprint de Render: backend (Web Service) + frontend (Static Site).
+# La base de datos está en Neon: copia sus URLs en las variables marcadas sync: false.
+services:
+  - type: web
+    name: la-corona-server
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build:server
+    startCommand: npm run start:server
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: CLIENT_ORIGIN
+        sync: false
+      - key: PLAYER_SESSION_DAYS
+        value: "30"
+
+  - type: web
+    name: la-corona
+    runtime: static
+    buildCommand: npm ci && npm run build:client
+    staticPublishPath: client/dist
+    envVars:
+      - key: VITE_SERVER_URL
+        sync: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

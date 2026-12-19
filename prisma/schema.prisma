@@ -1,0 +1,204 @@
+// La Corona — modelo de datos (PostgreSQL / Neon).
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  // En Neon: URL con pooler (-pooler) para la aplicación…
+  url       = env("DATABASE_URL")
+  // …y URL directa (sin pooler) para las migraciones.
+  directUrl = env("DIRECT_URL")
+}
+
+enum RoomStatus {
+  OPEN
+  LOCKED
+  CLOSED
+}
+
+enum ParticipantRole {
+  DM
+  PLAYER
+}
+
+enum ParticipantStatus {
+  ACTIVE
+  KICKED
+}
+
+model GameRoom {
+  id                  String     @id
+  name                String     @db.VarChar(60)
+  /// Código público del enlace de invitación (aleatorio, no secuencial).
+  inviteCode          String     @unique @db.VarChar(32)
+  /// SHA-256 de la credencial privada del DM. La credencial nunca se guarda en claro.
+  ownerCredentialHash String     @db.Char(64)
+  status              RoomStatus @default(OPEN)
+  /// { permissions: {...}, lockCharacterUpdates: boolean }
+  settings            Json
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  participants RoomParticipant[]
+  characters   Character[]
+  tokens       BoardToken[]
+  board        BoardState?
+  rolls        DiceRoll[]
+  events       RoomEvent[]
+  snapshots    BoardSnapshot[]
+}
+
+model RoomParticipant {
+  id            String            @id
+  roomId        String
+  /// SHA-256 del token de sesión del navegador.
+  sessionIdHash String            @unique @db.Char(64)
+  displayName   String            @db.VarChar(32)
+  role          ParticipantRole
+  status        ParticipantStatus @default(ACTIVE)
+  connectedAt   DateTime?
+  lastSeenAt    DateTime          @default(now())
+  createdAt     DateTime          @default(now())
+
+  room       GameRoom    @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  characters Character[]
+  rolls      DiceRoll[]
+  events     RoomEvent[]
+
+  @@index([roomId, status])
+}
+
+model Character {
+  id                 String   @id
+  roomId             String
+  ownerParticipantId String?
+  /// JSON original exportado por el creador (se conserva tal cual).
+  sourceJson         Json
+  sourceVersion      Int
+  name               String   @db.VarChar(80)
+  surname            String   @db.VarChar(80)
+  age                Int?
+  level              Int
+  ego                Int
+  /// { stats: {SPEED: n, ...}, details: {SPEED: {base, adjustment, value}, ...} } recalculado en el servidor.
+  stats              Json
+  skills             String[]
+  story              String
+  likes              String
+  dislikes           String
+  connections        String
+  goals              String
+  weapon             String
+  avatarUrl          String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  room   GameRoom         @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  owner  RoomParticipant? @relation(fields: [ownerParticipantId], references: [id], onDelete: SetNull)
+  token  BoardToken?
+  avatar CharacterAvatar?
+  rolls  DiceRoll[]
+
+  @@index([roomId])
+  @@index([ownerParticipantId])
+}
+
+/// Imagen subida para la ficha (el JSON del creador no incluye imagen).
+model CharacterAvatar {
+  characterId String   @id
+  mimeType    String   @db.VarChar(32)
+  data        Bytes
+  updatedAt   DateTime @updatedAt
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+}
+
+model BoardToken {
+  id          String  @id
+  roomId      String
+  /// Una ficha de tablero por personaje. Borrar la ficha no borra al personaje.
+  characterId String  @unique
+  x           Float
+  y           Float
+  size        Float   @default(1)
+  visible     Boolean @default(true)
+  metadata    Json    @default("{}")
+
+  room      GameRoom  @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@index([roomId])
+}
+
+model BoardState {
+  id            String   @id
+  roomId        String   @unique
+  fieldSettings Json
+  ballPosition  Json
+  markers       Json     @default("[]")
+  drawings      Json     @default("[]")
+  version       Int      @default(0)
+  updatedAt     DateTime @updatedAt
+
+  room GameRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+}
+
+/// Punto de guardado manual del tablero (campo, pelota, marcadores, dibujos y fichas).
+model BoardSnapshot {
+  id        String   @id
+  roomId    String
+  label     String   @db.VarChar(60)
+  data      Json
+  createdAt DateTime @default(now())
+
+  room GameRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId, createdAt])
+}
+
+model DiceRoll {
+  id                String    @id
+  roomId            String
+  /// Id de acción del cliente: evita registrar dos veces la misma tirada.
+  actionId          String
+  participantId     String?
+  participantName   String    @db.VarChar(32)
+  characterId       String?
+  characterName     String?   @db.VarChar(170)
+  action            String    @db.VarChar(80)
+  formula           String    @db.VarChar(80)
+  attribute         String?   @db.VarChar(16)
+  skillId           String?   @db.VarChar(64)
+  /// [{ sides, sign, results: [n, ...] }]
+  individualResults Json
+  modifier          Int
+  proficiency       Int
+  extraBonus        Int
+  total             Int
+  /// El DM limpió el historial visible: la tirada no se borra.
+  hiddenAt          DateTime?
+  createdAt         DateTime  @default(now())
+
+  room        GameRoom         @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  participant RoomParticipant? @relation(fields: [participantId], references: [id], onDelete: SetNull)
+  character   Character?       @relation(fields: [characterId], references: [id], onDelete: SetNull)
+
+  @@unique([roomId, actionId])
+  @@index([roomId, createdAt])
+}
+
+/// Registro de auditoría de acciones importantes.
+model RoomEvent {
+  id            String   @id
+  roomId        String
+  participantId String?
+  eventType     String   @db.VarChar(40)
+  payload       Json
+  createdAt     DateTime @default(now())
+
+  room        GameRoom         @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  participant RoomParticipant? @relation(fields: [participantId], references: [id], onDelete: SetNull)
+
+  @@index([roomId, createdAt])
+}
