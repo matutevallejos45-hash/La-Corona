@@ -7,6 +7,7 @@ import { FieldMarkings } from './FieldMarkings';
 import type { Tool, ToolOptions } from './tools';
 
 const MARGIN = 6; // metros alrededor del campo
+const BALL_IMAGE = '/pelota.png';
 const DRAG_THRESHOLD = 5; // píxeles: un clic no mueve la ficha
 const MIN_K = 0.4;
 const MAX_K = 8;
@@ -64,6 +65,8 @@ export function Field(p: Props) {
   camRef.current = cam;
   const drag = useRef<Drag | null>(null);
   const [preview, setPreview] = useState<Drawing | null>(null);
+  // Si /pelota.png no existe o no carga, se dibuja la pelota por defecto.
+  const [ballImgOk, setBallImgOk] = useState(true);
   const [markerDrag, setMarkerDrag] = useState<{ id: string; x: number; y: number } | null>(null);
   const sendFrame = useRef<number | null>(null);
   const lastSend = useRef<{ ev: 'token:move' | 'ball:move'; payload: Record<string, unknown> } | null>(null);
@@ -402,8 +405,15 @@ export function Field(p: Props) {
         </g>
         {state.board.ball.visible && (
           <g className="ball" data-kind="ball" transform={`translate(${state.board.ball.x * L} ${state.board.ball.y * W})`}>
-            <circle r={0.75} fill="url(#ballShade)" stroke="#0b0d12" strokeWidth={0.12} />
-            <path d="M0 -0.32 L0.3 -0.1 L0.19 0.26 L-0.19 0.26 L-0.3 -0.1 Z" fill="#0b0d12" />
+            {ballImgOk ? (
+              // Imagen de la pelota: client/public/pelota.png (cuadrada, fondo transparente).
+              <image href={BALL_IMAGE} x={-1.2} y={-1.2} width={2.4} height={2.4} preserveAspectRatio="xMidYMid meet" onError={() => setBallImgOk(false)} />
+            ) : (
+              <>
+                <circle r={0.75} fill="url(#ballShade)" stroke="#0b0d12" strokeWidth={0.12} />
+                <path d="M0 -0.32 L0.3 -0.1 L0.19 0.26 L-0.19 0.26 L-0.3 -0.1 Z" fill="#0b0d12" />
+              </>
+            )}
             <title>Pelota</title>
           </g>
         )}
