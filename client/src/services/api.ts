@@ -1,4 +1,4 @@
-import { SERVER_URL } from './config';
+import { SERVER_URL, SERVER_URL_ERROR } from './config';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -7,6 +7,7 @@ export class ApiError extends Error {
 }
 
 async function request<T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
+  if (SERVER_URL_ERROR) throw new ApiError(0, SERVER_URL_ERROR);
   let res: Response;
   try {
     res = await fetch(`${SERVER_URL}/api${path}`, {

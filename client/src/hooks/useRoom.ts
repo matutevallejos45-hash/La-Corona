@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import type { Ack, ClientToServerEvents, RoomState, SaveStatus, ServerToClientEvents } from '@shared/index';
-import { SERVER_URL } from '../services/config';
+import { SERVER_URL, SERVER_URL_ERROR } from '../services/config';
 import { newActionId } from '../services/sessions';
 
 type AppSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -44,6 +44,13 @@ export function useRoom(roomId: string, sessionToken: string | null) {
 
   useEffect(() => {
     if (!sessionToken) return;
+    // Sin una URL de backend válida no se intenta conectar a un host equivocado.
+    if (SERVER_URL_ERROR) {
+      setAuthError(SERVER_URL_ERROR);
+      setConnection('offline');
+      return;
+    }
+    // SERVER_URL ya es un origin limpio (https://host). Vacía solo en desarrollo: mismo origen + proxy de Vite.
     const socket: AppSocket = io(SERVER_URL || undefined, {
       auth: { roomId, sessionToken },
       transports: ['websocket', 'polling'],
