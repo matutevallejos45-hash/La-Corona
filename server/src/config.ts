@@ -13,7 +13,7 @@ export const config = {
   /** Retraso del guardado automático tras un cambio del tablero. */
   autosaveDelayMs: 400,
   maxAvatarBytes: 512 * 1024,
-  maxCharactersPerPlayer: 6,
+  maxCharactersPerPlayer: 7,
   maxCharactersPerRoom: 60,
   maxMarkers: 200,
   maxDrawings: 300,
