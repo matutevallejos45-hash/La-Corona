@@ -47,6 +47,9 @@ model GameRoom {
   rolls        DiceRoll[]
   events       RoomEvent[]
   snapshots    BoardSnapshot[]
+  categories   Category[]
+  scoreboard   Scoreboard?
+  goals        Goal[]
 }
 
 model RoomParticipant {
@@ -91,17 +94,22 @@ model Character {
   goals              String
   weapon             String
   avatarUrl          String?
+  /// Categoría de organización. null = «Sin categoría». Borrar la categoría no borra al personaje.
+  categoryId         String?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
-  room   GameRoom         @relation(fields: [roomId], references: [id], onDelete: Cascade)
-  owner  RoomParticipant? @relation(fields: [ownerParticipantId], references: [id], onDelete: SetNull)
-  token  BoardToken?
-  avatar CharacterAvatar?
-  rolls  DiceRoll[]
+  room        GameRoom         @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  owner       RoomParticipant? @relation(fields: [ownerParticipantId], references: [id], onDelete: SetNull)
+  category    Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  token       BoardToken?
+  avatar      CharacterAvatar?
+  rolls       DiceRoll[]
+  scoredGoals Goal[]
 
   @@index([roomId])
   @@index([ownerParticipantId])
+  @@index([categoryId])
 }
 
 /// Imagen subida para la ficha (el JSON del creador no incluye imagen).
@@ -199,6 +207,51 @@ model RoomEvent {
 
   room        GameRoom         @relation(fields: [roomId], references: [id], onDelete: Cascade)
   participant RoomParticipant? @relation(fields: [participantId], references: [id], onDelete: SetNull)
+
+  @@index([roomId, createdAt])
+}
+
+/// Categorías para organizar las fichas (equipos, NPCs, reservas…). Solo el DM las administra.
+model Category {
+  id        String   @id
+  roomId    String
+  name      String   @db.VarChar(40)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  room       GameRoom    @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  characters Character[]
+
+  @@index([roomId, sortOrder])
+}
+
+enum TeamSide {
+  HOME
+  AWAY
+}
+
+/// Nombres de los equipos del marcador. El resultado se calcula contando los goles.
+model Scoreboard {
+  roomId    String   @id
+  homeName  String   @default("Local") @db.VarChar(30)
+  awayName  String   @default("Visitante") @db.VarChar(30)
+  updatedAt DateTime @updatedAt
+
+  room GameRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+}
+
+/// Gol registrado por el DM.
+model Goal {
+  id                String   @id
+  roomId            String
+  team              TeamSide
+  scorerCharacterId String?
+  /// Nombre del autor guardado al registrar (se conserva aunque se borre el personaje).
+  scorerName        String   @db.VarChar(170)
+  createdAt         DateTime @default(now())
+
+  room      GameRoom   @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  character Character? @relation(fields: [scorerCharacterId], references: [id], onDelete: SetNull)
 
   @@index([roomId, createdAt])
 }
