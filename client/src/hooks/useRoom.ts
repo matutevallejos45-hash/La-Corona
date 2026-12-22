@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import type { Ack, ClientToServerEvents, RoomState, SaveStatus, ServerToClientEvents } from '@shared/index';
+import type { Ack, ClientToServerEvents, DiceRollView, RoomState, SaveStatus, ServerToClientEvents, TraceView } from '@shared/index';
 import { SERVER_URL, SERVER_URL_ERROR } from '../services/config';
 import { newActionId } from '../services/sessions';
 
@@ -40,6 +40,10 @@ export function useRoom(roomId: string, sessionToken: string | null) {
   const [ended, setEnded] = useState<Ended | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const socketRef = useRef<AppSocket | null>(null);
+  /** Trazos temporales (fuera de RoomState para no re-renderizar todo el tablero). */
+  const [traces, setTraces] = useState<TraceView[]>([]);
+  /** Suscriptores a tiradas EN VIVO (no se disparan con el historial al reconectar). */
+  const rollListeners = useRef(new Set<(r: DiceRollView) => void>());
   const patch = useCallback((fn: (s: RoomState) => RoomState) => dispatch({ type: 'patch', fn }), []);
 
   useEffect(() => {
@@ -97,7 +101,22 @@ export function useRoom(roomId: string, sessionToken: string | null) {
     socket.on('drawings', (drawings) => patch((s) => ({ ...s, board: { ...s.board, drawings } })));
     socket.on('field', (fieldSettings) => patch((s) => ({ ...s, board: { ...s.board, fieldSettings } })));
     socket.on('board:full', ({ board, tokens }) => patch((s) => ({ ...s, board, tokens, locks: {} })));
-    socket.on('roll:new', (r) => patch((s) => (s.rolls.some((x) => x.id === r.id) ? s : { ...s, rolls: [...s.rolls, r].slice(-200) })));
+    socket.on('roll:new', (r) => {
+      patch((s) => (s.rolls.some((x) => x.id === r.id) ? s : { ...s, rolls: [...s.rolls, r].slice(-200) }));
+      rollListeners.current.forEach((fn) => fn(r));
+    });
+    socket.on('scoreboard', (scoreboard) => patch((s) => ({ ...s, scoreboard })));
+    socket.on('categories', (categories) => patch((s) => ({ ...s, categories })));
+    socket.on('trace:points', (t) =>
+      setTraces((list) => {
+        const i = list.findIndex((x) => x.id === t.id);
+        if (i < 0) return [...list, { id: t.id, participantId: t.participantId, color: t.color, points: t.points }];
+        const next = list.slice();
+        next[i] = { ...next[i], points: [...next[i].points, ...t.points] };
+        return next;
+      }),
+    );
+    socket.on('trace:remove', ({ id }) => setTraces((list) => list.filter((x) => x.id !== id)));
     socket.on('history:cleared', () => patch((s) => ({ ...s, rolls: [] })));
     socket.on('snapshots', (snapshots) => patch((s) => ({ ...s, snapshots })));
     socket.on('save:status', (st) => setSave(st));
@@ -141,8 +160,13 @@ export function useRoom(roomId: string, sessionToken: string | null) {
   );
 
   /** Eventos continuos (arrastre): sin ack, se descartan si hay congestión. */
-  const stream = useCallback((event: 'token:move' | 'ball:move', payload: Record<string, unknown>) => {
-    socketRef.current?.volatile.emit(event as 'token:move', payload as never);
+  const stream = useCallback((event: 'token:move' | 'ball:move', payload: Record<string, unknown>, reliable = false) => {
+    const s = socketRef.current;
+    if (!s) return;
+    // Volátil descarta el paquete si el anterior todavía no salió: con varios elementos a la vez
+    // (ficha + pelota) se perdería uno, así que en ese caso se envía normal (ya va a ~30 Hz).
+    if (reliable) s.emit(event as 'token:move', payload as never);
+    else s.volatile.emit(event as 'token:move', payload as never);
   }, []);
 
   const grab = useCallback((tokenId: string) => {
@@ -157,7 +181,34 @@ export function useRoom(roomId: string, sessionToken: string | null) {
     });
   }, []);
 
-  return { state, connection, save, ended, authError, send, stream, grab, patch, resync };
+  /** Escucha tiradas nuevas en vivo. Devuelve la función para dejar de escuchar. */
+  const onRoll = useCallback((fn: (r: DiceRollView) => void) => {
+    rollListeners.current.add(fn);
+    return () => {
+      rollListeners.current.delete(fn);
+    };
+  }, []);
+
+  /** Trazo temporal propio: se dibuja localmente y se envía a la sala (volátil). */
+  const drawTrace = useCallback((id: string, color: string, points: [number, number][], participantId: string) => {
+    setTraces((list) => {
+      const i = list.findIndex((x) => x.id === id);
+      if (i < 0) return [...list, { id, participantId, color, points }];
+      const next = list.slice();
+      next[i] = { ...next[i], points: [...next[i].points, ...points] };
+      return next;
+    });
+    const traceId = id.slice(id.indexOf(':') + 1);
+    socketRef.current?.volatile.emit('trace:draw', { traceId, points, color });
+  }, []);
+
+  const endTrace = useCallback((id: string) => {
+    socketRef.current?.emit('trace:end', { traceId: id.slice(id.indexOf(':') + 1) });
+    // Respaldo local por si se pierde el aviso del servidor (vence a los 4 s).
+    setTimeout(() => setTraces((list) => list.filter((x) => x.id !== id)), 6000);
+  }, []);
+
+  return { state, connection, save, ended, authError, send, stream, grab, patch, resync, traces, onRoll, drawTrace, endTrace };
 }
 
 export type RoomApi = ReturnType<typeof useRoom>;
