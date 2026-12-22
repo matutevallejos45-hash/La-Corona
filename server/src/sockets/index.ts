@@ -8,6 +8,9 @@ import { registerRoomHandlers } from '../rooms/handlers';
 import { registerBoardHandlers } from '../board/handlers';
 import { registerCharacterHandlers } from '../characters/handlers';
 import { registerDiceHandlers } from '../dice/handlers';
+import { registerScoreHandlers } from '../score/handlers';
+import { registerCategoryHandlers } from '../characters/categories';
+import { endTracesOf, registerTraceHandlers } from '../board/traces';
 import { Persistence } from '../services/persistence';
 import { makeLimiter, type Ctx, type IO } from './context';
 
@@ -72,7 +75,8 @@ export function createSocketServer(http: HttpServer) {
     io.to(roomId).emit('participants', room.participantsView());
 
     const limit = makeLimiter(20, 60);
-    const moveLimit = makeLimiter(60, 90);
+    // Movimiento conjunto (ficha + pelota) y trazos comparten este cupo: ~2 flujos a 60 Hz.
+    const moveLimit = makeLimiter(120, 180);
 
     socket.on('room:sync', (ack) => {
       const c = ctx();
@@ -85,6 +89,9 @@ export function createSocketServer(http: HttpServer) {
     registerBoardHandlers(socket, ctx, limit, moveLimit);
     registerCharacterHandlers(socket, ctx, limit);
     registerDiceHandlers(socket, ctx, limit);
+    registerScoreHandlers(socket, ctx, limit);
+    registerCategoryHandlers(socket, ctx, limit);
+    registerTraceHandlers(socket, ctx, moveLimit);
 
     socket.on('disconnect', () => {
       const r = getLoadedRoom(roomId);
@@ -93,6 +100,8 @@ export function createSocketServer(http: HttpServer) {
       s?.delete(socket.id);
       if (s && s.size === 0) {
         r.connections.delete(participantId);
+        const c = ctx();
+        if (c) endTracesOf(c, participantId);
         if (r.releaseAll(participantId)) io.to(roomId).emit('token:locks', r.locksView());
         const p = r.participants.get(participantId);
         if (p) {
