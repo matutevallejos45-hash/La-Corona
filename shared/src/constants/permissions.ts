@@ -1,5 +1,5 @@
 /** Permisos que el DM puede habilitar o deshabilitar para los jugadores. */
-export const PERMISSION_KEYS = ['moveTokens', 'moveBall', 'placeTokens', 'importCharacters', 'editMarkers', 'drawing'] as const;
+export const PERMISSION_KEYS = ['moveTokens', 'moveBall', 'placeTokens', 'importCharacters', 'editMarkers', 'drawing', 'traces'] as const;
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
 export type RoomPermissions = Record<PermissionKey, boolean>;
 
@@ -10,15 +10,17 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   importCharacters: 'Importar personajes',
   editMarkers: 'Crear y modificar marcadores',
   drawing: 'Usar herramientas de dibujo',
+  traces: 'Trazos temporales con clic derecho (4 s)',
 };
 
 export const DEFAULT_PERMISSIONS: RoomPermissions = {
   moveTokens: true,
-  moveBall: false,
+  moveBall: true,
   placeTokens: true,
   importCharacters: true,
   editMarkers: false,
   drawing: false,
+  traces: true,
 };
 
 export interface RoomSettings {
