@@ -34,6 +34,8 @@ export interface CharacterView {
   goals: string;
   weapon: string;
   avatarUrl: string | null;
+  /** Categoría de organización (null = «Sin categoría»). Solo organiza: no cambia permisos ni dueño. */
+  categoryId: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -111,8 +113,42 @@ export interface DiceRollView {
   proficiency: number;
   extraBonus: number;
   total: number;
+  /** Calculado en el servidor con el dado natural (solo si la tirada tiene exactamente un d20). */
+  critical: 'nat1' | 'nat20' | null;
   createdAt: string;
 }
+
+export interface CategoryView {
+  id: string;
+  name: string;
+  sortOrder: number;
+}
+
+export type TeamSide = 'HOME' | 'AWAY';
+
+export interface GoalView {
+  id: string;
+  team: TeamSide;
+  scorerCharacterId: string | null;
+  scorerName: string;
+  createdAt: string;
+}
+
+export interface ScoreboardView {
+  homeName: string;
+  awayName: string;
+  goals: GoalView[];
+}
+
+/** Trazo temporal (clic derecho). No se guarda: desaparece a los 4 s. */
+export interface TraceView {
+  id: string;
+  participantId: string;
+  color: string;
+  points: [number, number][];
+}
+
+export const TRACE_TTL_MS = 4000;
 
 export interface SnapshotView {
   id: string;
@@ -147,6 +183,8 @@ export interface RoomState {
   /** tokenId → participantId que la está arrastrando. */
   locks: Record<string, string>;
   snapshots: SnapshotView[];
+  categories: CategoryView[];
+  scoreboard: ScoreboardView;
 }
 
 export type SaveStatus = 'saving' | 'saved' | 'error';

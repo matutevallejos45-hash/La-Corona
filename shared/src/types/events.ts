@@ -14,6 +14,8 @@ import type {
   SaveStatus,
   SnapshotView,
   TokenView,
+  CategoryView,
+  ScoreboardView,
 } from './state';
 
 export type Ack<T = unknown> = (res: { ok: true; data?: T } | { ok: false; error: string }) => void;
@@ -52,6 +54,18 @@ export interface ClientToServerEvents {
   'snapshot:load': (p: Payload<'snapshotLoad'>, ack: Ack) => void;
   'snapshot:delete': (p: Payload<'snapshotDelete'>, ack: Ack) => void;
   'room:save': (p: Payload<'manualSave'>, ack: Ack) => void;
+  'score:teams': (p: Payload<'scoreTeams'>, ack: Ack) => void;
+  'goal:add': (p: Payload<'goalAdd'>, ack: Ack) => void;
+  'goal:update': (p: Payload<'goalUpdate'>, ack: Ack) => void;
+  'goal:remove': (p: Payload<'goalRemove'>, ack: Ack) => void;
+  'category:create': (p: Payload<'categoryCreate'>, ack: Ack) => void;
+  'category:rename': (p: Payload<'categoryRename'>, ack: Ack) => void;
+  'category:delete': (p: Payload<'categoryDelete'>, ack: Ack) => void;
+  'category:reorder': (p: Payload<'categoryReorder'>, ack: Ack) => void;
+  'character:category': (p: Payload<'characterCategory'>, ack: Ack) => void;
+  /** Trazo temporal: sin ack, se reenvía a la sala. */
+  'trace:draw': (p: Payload<'traceDraw'>) => void;
+  'trace:end': (p: Payload<'traceEnd'>) => void;
 }
 
 /** Eventos servidor → clientes de la sala. */
@@ -77,4 +91,10 @@ export interface ServerToClientEvents {
   'snapshots': (s: SnapshotView[]) => void;
   'save:status': (s: { status: SaveStatus; at: string; message?: string }) => void;
   'session:ended': (p: { reason: 'kicked' | 'closed' | 'replaced' | 'invalid'; message: string }) => void;
+  'scoreboard': (s: ScoreboardView) => void;
+  'categories': (c: CategoryView[]) => void;
+  /** Puntos nuevos de un trazo temporal (se agregan a los anteriores). */
+  'trace:points': (p: { id: string; participantId: string; color: string; points: [number, number][] }) => void;
+  /** El servidor indica que el trazo venció (4 s después de terminar). */
+  'trace:remove': (p: { id: string }) => void;
 }
