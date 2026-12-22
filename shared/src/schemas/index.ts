@@ -108,6 +108,21 @@ export const schemas = {
   snapshotLoad: z.object({ ...base, snapshotId: id }),
   snapshotDelete: z.object({ ...base, snapshotId: id }),
   manualSave: z.object({ ...base }),
+  scoreTeams: z.object({
+    ...base,
+    homeName: z.string().transform((s) => s.trim()).pipe(z.string().min(1, 'Escribe el nombre del equipo.').max(30)),
+    awayName: z.string().transform((s) => s.trim()).pipe(z.string().min(1, 'Escribe el nombre del equipo.').max(30)),
+  }),
+  goalAdd: z.object({ ...base, team: z.enum(['HOME', 'AWAY']), scorerCharacterId: id.nullable().default(null), scorerName: z.string().max(80).default('') }),
+  goalUpdate: z.object({ ...base, goalId: id, team: z.enum(['HOME', 'AWAY']), scorerCharacterId: id.nullable().default(null), scorerName: z.string().max(80).default('') }),
+  goalRemove: z.object({ ...base, goalId: id }),
+  categoryCreate: z.object({ ...base, name: z.string().transform((s) => s.trim()).pipe(z.string().min(1, 'Escribe un nombre.').max(40)) }),
+  categoryRename: z.object({ ...base, categoryId: id, name: z.string().transform((s) => s.trim()).pipe(z.string().min(1, 'Escribe un nombre.').max(40)) }),
+  categoryDelete: z.object({ ...base, categoryId: id }),
+  categoryReorder: z.object({ ...base, order: z.array(id).max(100) }),
+  characterCategory: z.object({ ...base, characterId: id, categoryId: id.nullable() }),
+  traceDraw: z.object({ traceId: z.string().min(4).max(40), points: z.array(z.tuple([coord, coord])).min(1).max(60), color: color.default('#5cc8ff') }),
+  traceEnd: z.object({ traceId: z.string().min(4).max(40) }),
 };
 
 export type Schemas = typeof schemas;
