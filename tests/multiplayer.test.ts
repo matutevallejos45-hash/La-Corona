@@ -172,7 +172,9 @@ describe.skipIf(!DB)('multijugador de punta a punta', () => {
     // p2 no es dueño de Samuel
     expect((await p2.emit('token:grab', { tokenId })).ok).toBe(false);
     expect((await p2.emit('token:drop', { actionId: nextAid(), tokenId, x: 0.1, y: 0.1 })).ok).toBe(false);
-    // pelota deshabilitada por defecto para jugadores
+    // pelota: habilitada por defecto; el DM puede apagarla
+    await dm.emit('room:permissions', { actionId: nextAid(), permissions: { moveBall: false } });
+    await p2.waitFor('room:settings', (s) => s.permissions.moveBall === false);
     expect((await p2.emit('ball:drop', { actionId: nextAid(), x: 0.2, y: 0.2 })).ok).toBe(false);
     expect((await dm.emit('room:permissions', { actionId: nextAid(), permissions: { moveBall: true, moveTokens: false } })).ok).toBe(true);
     await p2.waitFor('room:settings', (s) => s.permissions.moveBall === true);
