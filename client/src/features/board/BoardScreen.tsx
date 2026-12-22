@@ -12,17 +12,22 @@ import { CharacterPanel } from '../characters/CharacterPanel';
 import { ImportDialog } from '../characters/ImportDialog';
 import { DicePanel } from '../dice/DicePanel';
 import { HistoryPanel } from '../history/HistoryPanel';
+import { CritOverlay } from '../dice/CritOverlay';
+import { RollOverlay } from '../dice/RollOverlay';
+import { Scoreboard } from '../score/Scoreboard';
+import { ScorePanel } from '../score/ScorePanel';
 import { ToolsPanel } from '../tools/ToolsPanel';
-import { Field, type Camera, type FieldHandle } from './Field';
+import { BALL_KEY, Field, type Camera, type FieldHandle } from './Field';
 import { TOOL_ICONS, TOOL_LABELS, type Tool, type ToolOptions } from './tools';
 
-type Tab = 'character' | 'characters' | 'dice' | 'history' | 'tools' | 'people' | 'field' | 'permissions' | 'game';
+type Tab = 'character' | 'characters' | 'dice' | 'history' | 'score' | 'tools' | 'people' | 'field' | 'permissions' | 'game';
 
 const TAB_LABELS: Record<Tab, string> = {
   character: 'Ficha',
   characters: 'Personajes',
   dice: 'Dados',
   history: 'Historial',
+  score: 'Marcador',
   tools: 'Herramientas',
   people: 'Participantes',
   field: 'Campo',
@@ -39,6 +44,9 @@ export function BoardScreen({ room, state, adminKey, onLeave }: { room: RoomApi;
   const [tool, setTool] = useState<Tool>('select');
   const [options, setOptions] = useState<ToolOptions>({ color: '#ffcc00', width: 0.4, markerKind: 'posicion', markerLabel: '' });
   const [selected, setSelected] = useState<string | null>(null);
+  /** Selección conjunta temporal (fichas propias + pelota). No se guarda. */
+  const [group, setGroup] = useState<string[]>([]);
+  const [multi, setMulti] = useState(false);
   const [tab, setTab] = useState<Tab>('characters');
   const [sidebar, setSidebar] = useState(prefs.get().sidebarOpen);
   const [showNames, setShowNames] = useState(prefs.get().showNames);
@@ -58,6 +66,8 @@ export function BoardScreen({ room, state, adminKey, onLeave }: { room: RoomApi;
       if (e.key === 'Escape') {
         setTool('select');
         setPlacing(null);
+        setGroup([]);
+        setMulti(false);
       }
       if (e.key === '+' || e.key === '=') fieldRef.current?.zoom(1.2);
       if (e.key === '-') fieldRef.current?.zoom(1 / 1.2);
@@ -71,6 +81,18 @@ export function BoardScreen({ room, state, adminKey, onLeave }: { room: RoomApi;
     if (selected && !selectedChar) setSelected(null);
   }, [selected, selectedChar]);
 
+  // Quitar de la selección conjunta lo que ya no existe o ya no se puede mover.
+  useEffect(() => {
+    setGroup((g) => {
+      const next = g.filter((k) => {
+        if (k === BALL_KEY) return state.board.ball.visible && (isDM || perms.moveBall);
+        const t = state.tokens.find((x) => x.id === k);
+        return !!t && canMoveToken(state.characters.find((c) => c.id === t.characterId));
+      });
+      return next.length === g.length ? g : next;
+    });
+  }, [state.tokens, state.characters, state.board.ball.visible, perms.moveBall, perms.moveTokens]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const myCharacters = useMemo(() => (isDM ? state.characters : state.characters.filter((c) => c.ownerParticipantId === state.me.participantId)), [isDM, state.characters, state.me.participantId]);
   const owns = (c: CharacterView | undefined) => !!c && c.ownerParticipantId === state.me.participantId;
   const canMoveToken = (c: CharacterView | undefined) => isDM || (perms.moveTokens && owns(c));
@@ -81,13 +103,14 @@ export function BoardScreen({ room, state, adminKey, onLeave }: { room: RoomApi;
 
   function select(id: string | null) {
     setSelected(id);
+    if (!id) setGroup([]);
     if (id) {
       setTab('character');
       setSidebar(true);
     }
   }
 
-  const tabs: Tab[] = ['character', 'characters', 'dice', 'history', 'tools', 'people', ...(isDM ? (['field', 'permissions', 'game'] as Tab[]) : [])];
+  const tabs: Tab[] = ['character', 'characters', 'dice', 'history', 'score', 'tools', 'people', ...(isDM ? (['field', 'permissions', 'game'] as Tab[]) : [])];
   const tools: Tool[] = ['select', 'pan', 'marker', 'line', 'arrow', 'path', 'area', 'erase'];
   const toolEnabled = (t: Tool) => (t === 'marker' ? canMarkers : ['line', 'arrow', 'path', 'area'].includes(t) ? canDraw : t === 'erase' ? canDraw || canMarkers : true);
 
@@ -137,6 +160,10 @@ export function BoardScreen({ room, state, adminKey, onLeave }: { room: RoomApi;
             onPlaced={() => setPlacing(null)}
             canMoveToken={canMoveToken}
             canMoveBall={isDM || perms.moveBall}
+            canTraces={isDM || perms.traces}
+            group={group}
+            onGroup={setGroup}
+            multi={multi}
             canMarkers={canMarkers}
             canDraw={canDraw}
             isDM={isDM}
@@ -144,6 +171,24 @@ export function BoardScreen({ room, state, adminKey, onLeave }: { room: RoomApi;
             handleRef={fieldRef}
             onCamera={setCam}
           />
+          <Scoreboard sb={state.scoreboard} onOpen={() => (setTab('score'), setSidebar(true))} />
+          <RollOverlay room={room} />
+          <div className={`group-bar ${group.length ? 'active' : ''}`}>
+            <button className={`btn btn-sm ${multi ? 'btn-gold' : ''}`} onClick={() => setMulti((v) => !v)} aria-pressed={multi} title="También: Shift + clic sobre fichas o la pelota">
+              {multi ? 'Selección múltiple: activa' : 'Selección múltiple'}
+            </button>
+            {group.length > 0 && (
+              <>
+                <span>
+                  {group.filter((k) => k !== BALL_KEY).length} ficha(s){group.includes(BALL_KEY) ? ' + pelota' : ''} · arrastrá cualquiera para mover todo
+                </span>
+                <button className="btn btn-sm btn-ghost" onClick={() => setGroup([])}>
+                  Deseleccionar
+                </button>
+              </>
+            )}
+            {group.length === 0 && <small className="muted">Shift + clic en tu ficha y la pelota para moverlas juntas · clic derecho y arrastrar: trazo de 4 s</small>}
+          </div>
           <nav className="toolbar" aria-label="Herramientas del campo">
             {tools.map((t) => (
               <button
@@ -222,9 +267,10 @@ export function BoardScreen({ room, state, adminKey, onLeave }: { room: RoomApi;
                 ) : (
                   <p className="muted">Selecciona una ficha del campo o un personaje de la lista para ver sus datos.</p>
                 ))}
-              {tab === 'characters' && <CharacterList state={state} onSelect={select} onImport={() => setImporting(true)} canImport={isDM || perms.importCharacters} />}
+              {tab === 'characters' && <CharacterList state={state} room={room} onSelect={select} onImport={() => setImporting(true)} canImport={isDM || perms.importCharacters} />}
               {tab === 'dice' && <DicePanel room={room} myCharacters={myCharacters} />}
               {tab === 'history' && <HistoryPanel rolls={state.rolls} room={room} isDM={isDM} />}
+              {tab === 'score' && <ScorePanel state={state} room={room} />}
               {tab === 'tools' && <ToolsPanel state={state} room={room} tool={tool} options={options} setOptions={setOptions} canMarkers={canMarkers} canDraw={canDraw} />}
               {tab === 'people' && <ParticipantsPanel state={state} room={room} />}
               {tab === 'field' && isDM && <FieldPanel state={state} room={room} />}
@@ -234,6 +280,7 @@ export function BoardScreen({ room, state, adminKey, onLeave }: { room: RoomApi;
           </aside>
         )}
       </main>
+      <CritOverlay room={room} />
       {importing && <ImportDialog room={room} onClose={() => setImporting(false)} onImported={(c) => select(c.id)} />}
     </div>
   );

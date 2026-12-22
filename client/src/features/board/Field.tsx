@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
-import type { CharacterView, Drawing, Marker, RoomState, TokenView } from '@shared/index';
+import type { CharacterView, Drawing, Marker, RoomState, TokenView, TraceView } from '@shared/index';
 import type { RoomApi } from '../../hooks/useRoom';
 import { useToast } from '../../hooks/useToasts';
 import { assetUrl } from '../../services/config';
+import { BallTrail } from './BallTrail';
 import { FieldMarkings } from './FieldMarkings';
 import type { Tool, ToolOptions } from './tools';
 
@@ -11,6 +12,11 @@ const BALL_IMAGE = '/pelota.png';
 const DRAG_THRESHOLD = 5; // píxeles: un clic no mueve la ficha
 const MIN_K = 0.4;
 const MAX_K = 8;
+const TRACE_FLUSH_MS = 40; // envío de trazos en lotes
+const TRACE_STEP_M = 0.25; // distancia mínima entre puntos de un trazo
+
+/** Clave de la pelota dentro de una selección conjunta. */
+export const BALL_KEY = 'ball';
 
 export interface Camera {
   x: number;
@@ -35,6 +41,12 @@ interface Props {
   onPlaced: () => void;
   canMoveToken: (c: CharacterView | undefined) => boolean;
   canMoveBall: boolean;
+  canTraces: boolean;
+  /** Selección conjunta: ids de fichas y/o 'ball'. */
+  group: string[];
+  onGroup: (g: string[]) => void;
+  /** Modo selección múltiple (para pantallas táctiles, sin Shift). */
+  multi: boolean;
   canMarkers: boolean;
   canDraw: boolean;
   isDM: boolean;
@@ -48,7 +60,20 @@ type Drag =
   | { kind: 'ball'; sx: number; sy: number; started: boolean }
   | { kind: 'marker'; id: string; sx: number; sy: number; started: boolean; x: number; y: number }
   | { kind: 'pan'; sx: number; sy: number; cx: number; cy: number; started: boolean }
-  | { kind: 'draw'; points: [number, number][] };
+  | { kind: 'draw'; points: [number, number][] }
+  | { kind: 'trace'; id: string; last: [number, number]; buf: [number, number][]; flushed: number; count: number }
+  | {
+      kind: 'group';
+      sx: number;
+      sy: number;
+      fx: number;
+      fy: number;
+      started: boolean;
+      pending: boolean;
+      failed: boolean;
+      items: { key: string; x0: number; y0: number }[];
+      clickKey: string;
+    };
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 
@@ -69,7 +94,9 @@ export function Field(p: Props) {
   const [ballImgOk, setBallImgOk] = useState(true);
   const [markerDrag, setMarkerDrag] = useState<{ id: string; x: number; y: number } | null>(null);
   const sendFrame = useRef<number | null>(null);
-  const lastSend = useRef<{ ev: 'token:move' | 'ball:move'; payload: Record<string, unknown> } | null>(null);
+  /** Última posición pendiente por elemento (ficha o pelota): se envía como máximo una vez por fotograma. */
+  const pendingSend = useRef(new Map<string, { ev: 'token:move' | 'ball:move'; payload: Record<string, unknown> }>());
+  const lastFlush = useRef(0);
 
   const vb = { x: -MARGIN, y: -MARGIN, w: L + MARGIN * 2, h: W + MARGIN * 2 };
 
@@ -127,6 +154,10 @@ export function Field(p: Props) {
     [toView, L, W, vb.x, vb.y, vb.w, vb.h],
   );
 
+  const characters = useMemo(() => new Map(state.characters.map((c) => [c.id, c])), [state.characters]);
+  const names = useMemo(() => new Map(state.participants.map((x) => [x.id, x.displayName])), [state.participants]);
+  const myId = state.me.participantId;
+
   // Zoom con la rueda (listener no pasivo para evitar el scroll de la página).
   useEffect(() => {
     const svg = svgRef.current;
@@ -140,24 +171,83 @@ export function Field(p: Props) {
     return () => svg.removeEventListener('wheel', h);
   }, [toView, zoomAt]);
 
-  /** Envía la posición más reciente como máximo una vez por fotograma. */
+  /**
+   * Envía la posición más reciente de cada elemento como máximo una vez por fotograma.
+   * Con varios elementos (movimiento conjunto) baja a ~30 Hz para no saturar el servidor.
+   */
   const streamMove = (ev: 'token:move' | 'ball:move', payload: Record<string, unknown>) => {
-    lastSend.current = { ev, payload };
+    pendingSend.current.set(ev === 'ball:move' ? BALL_KEY : String(payload.tokenId), { ev, payload });
     if (sendFrame.current !== null) return;
-    sendFrame.current = requestAnimationFrame(() => {
+    const tick = () => {
+      const q = pendingSend.current;
+      if (q.size > 1 && performance.now() - lastFlush.current < 30) {
+        sendFrame.current = requestAnimationFrame(tick);
+        return;
+      }
       sendFrame.current = null;
-      if (lastSend.current) room.stream(lastSend.current.ev, lastSend.current.payload);
-      lastSend.current = null;
-    });
+      lastFlush.current = performance.now();
+      const many = q.size > 1;
+      q.forEach((m) => room.stream(m.ev, m.payload, many));
+      q.clear();
+    };
+    sendFrame.current = requestAnimationFrame(tick);
+  };
+  useEffect(
+    () => () => {
+      if (sendFrame.current !== null) cancelAnimationFrame(sendFrame.current);
+    },
+    [],
+  );
+
+  /* ---------- Trazos temporales (clic derecho) ---------- */
+  const traceTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const flushTrace = (d: Extract<Drag, { kind: 'trace' }>) => {
+    if (!d.buf.length) return;
+    const pts = d.buf.splice(0, 60);
+    room.drawTrace(d.id, options.color, pts, myId);
+    d.flushed += pts.length;
+  };
+  const stopTraceTimer = () => {
+    if (traceTimer.current) clearInterval(traceTimer.current);
+    traceTimer.current = null;
+  };
+  useEffect(() => stopTraceTimer, []);
+
+  /* ---------- Selección conjunta ---------- */
+  const groupSet = useMemo(() => new Set(p.group), [p.group]);
+  const canGroup = (key: string) => {
+    if (key === BALL_KEY) return p.canMoveBall;
+    const t = state.tokens.find((x) => x.id === key);
+    return p.canMoveToken(t ? characters.get(t.characterId) : undefined);
+  };
+  const toggleGroup = (key: string) => {
+    if (groupSet.has(key)) return p.onGroup(p.group.filter((k) => k !== key));
+    if (!canGroup(key)) return toast(key === BALL_KEY ? 'El DM no habilitó mover la pelota.' : 'Solo podés seleccionar tus propias fichas.', 'error');
+    p.onGroup([...p.group, key]);
+  };
+  const posOf = (key: string) => {
+    if (key === BALL_KEY) return state.board.ball;
+    return state.tokens.find((t) => t.id === key);
   };
 
-  const characters = useMemo(() => new Map(state.characters.map((c) => [c.id, c])), [state.characters]);
-  const names = useMemo(() => new Map(state.participants.map((x) => [x.id, x.displayName])), [state.participants]);
-  const myId = state.me.participantId;
 
   /* ---------- Eventos de puntero ---------- */
 
   function onPointerDown(e: React.PointerEvent<SVGSVGElement>) {
+    // Clic derecho: trazo temporal (no mueve fichas ni abre el menú del navegador).
+    if (e.button === 2) {
+      e.preventDefault();
+      if (drag.current) return;
+      if (!p.canTraces) return toast('El DM no habilitó los trazos temporales.', 'error');
+      const pos = toField(e.clientX, e.clientY);
+      svgRef.current!.setPointerCapture(e.pointerId);
+      const d: Extract<Drag, { kind: 'trace' }> = { kind: 'trace', id: `${myId}:${newTraceId()}`, last: [pos.x, pos.y], buf: [[pos.x, pos.y]], flushed: 0, count: 1 };
+      drag.current = d;
+      flushTrace(d);
+      stopTraceTimer();
+      traceTimer.current = setInterval(() => flushTrace(d), TRACE_FLUSH_MS);
+      return;
+    }
     if (e.button !== 0 && e.button !== 1) return;
     const target = e.target as Element;
     const el = target.closest('[data-kind]') as SVGElement | null;
@@ -201,6 +291,23 @@ export function Field(p: Props) {
     }
 
     // Herramienta seleccionar
+    const key = kind === 'ball' ? BALL_KEY : kind === 'token' ? id : undefined;
+    if (key && (e.shiftKey || p.multi)) {
+      // Shift+clic (o modo selección múltiple): agrega o quita de la selección conjunta. No mueve.
+      drag.current = null;
+      toggleGroup(key);
+      return;
+    }
+    if (key && groupSet.has(key) && p.group.length > 1) {
+      const items = p.group
+        .map((k) => {
+          const it = posOf(k);
+          return it ? { key: k, x0: it.x, y0: it.y } : null;
+        })
+        .filter((x): x is { key: string; x0: number; y0: number } => !!x);
+      drag.current = { kind: 'group', sx: e.clientX, sy: e.clientY, fx: pos.x, fy: pos.y, started: false, pending: false, failed: false, items, clickKey: key };
+      return;
+    }
     if (kind === 'token' && id) {
       drag.current = { kind: 'token', id, sx: e.clientX, sy: e.clientY, started: false, granted: false, pending: false };
       return;
@@ -220,6 +327,54 @@ export function Field(p: Props) {
   function onPointerMove(e: React.PointerEvent<SVGSVGElement>) {
     const d = drag.current;
     if (!d) return;
+    if (d.kind === 'trace') {
+      const pos = toField(e.clientX, e.clientY);
+      if (Math.hypot((pos.x - d.last[0]) * L, (pos.y - d.last[1]) * W) < TRACE_STEP_M || d.count >= 1400) return;
+      d.last = [pos.x, pos.y];
+      d.buf.push([pos.x, pos.y]);
+      d.count++;
+      if (d.buf.length >= 60) flushTrace(d);
+      return;
+    }
+    if (d.kind === 'group') {
+      const moved = Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > DRAG_THRESHOLD;
+      if (!d.started) {
+        if (!moved) return;
+        d.started = true;
+        // Pedir el bloqueo de cada ficha; el servidor valida cada una por separado.
+        const tokens = d.items.filter((i) => i.key !== BALL_KEY);
+        if (d.items.some((i) => !canGroup(i.key))) {
+          toast('La selección incluye elementos que no podés mover.', 'error');
+          drag.current = null;
+          return;
+        }
+        d.pending = true;
+        void Promise.all(tokens.map((i) => room.grab(i.key))).then((rs) => {
+          d.pending = false;
+          const bad = rs.find((r) => !r.ok);
+          if (bad) {
+            d.failed = true;
+            toast(bad.error ?? 'No se pudo mover la selección.', 'error');
+          }
+        });
+      }
+      if (d.failed) return;
+      const pos = toField(e.clientX, e.clientY);
+      // Mismo desplazamiento para todos, limitado para que nadie salga del campo.
+      const xs = d.items.map((i) => i.x0);
+      const ys = d.items.map((i) => i.y0);
+      const dx = Math.min(1 - Math.max(...xs), Math.max(-Math.min(...xs), pos.rawX - d.fx));
+      const dy = Math.min(1 - Math.max(...ys), Math.max(-Math.min(...ys), pos.rawY - d.fy));
+      const next = new Map(d.items.map((i) => [i.key, { x: i.x0 + dx, y: i.y0 + dy }]));
+      const ball = next.get(BALL_KEY);
+      room.patch((s) => ({
+        ...s,
+        tokens: s.tokens.map((t) => (next.has(t.id) ? { ...t, ...next.get(t.id)! } : t)),
+        board: ball ? { ...s.board, ball: { ...s.board.ball, ...ball } } : s.board,
+      }));
+      if (!d.pending) next.forEach((v, k) => (k === BALL_KEY ? streamMove('ball:move', v) : streamMove('token:move', { tokenId: k, ...v })));
+      return;
+    }
     if (d.kind === 'draw') {
       const pos = toField(e.clientX, e.clientY);
       const last = d.points[d.points.length - 1];
@@ -289,6 +444,41 @@ export function Field(p: Props) {
     const d = drag.current;
     drag.current = null;
     if (!d) return;
+    if (d.kind === 'trace') {
+      stopTraceTimer();
+      flushTrace(d);
+      room.endTrace(d.id);
+      return;
+    }
+    if (d.kind === 'group') {
+      if (!d.started) {
+        // Clic simple sobre un elemento de la selección: igual que antes, selecciona la ficha.
+        const t = state.tokens.find((x) => x.id === d.clickKey);
+        if (t) p.onSelect(t.characterId);
+        return;
+      }
+      for (let i = 0; i < 40 && d.pending; i++) await new Promise((r) => setTimeout(r, 25));
+      const pos = toField(e.clientX, e.clientY);
+      const xs = d.items.map((i) => i.x0);
+      const ys = d.items.map((i) => i.y0);
+      const dx = d.failed ? 0 : Math.min(1 - Math.max(...xs), Math.max(-Math.min(...xs), pos.rawX - d.fx));
+      const dy = d.failed ? 0 : Math.min(1 - Math.max(...ys), Math.max(-Math.min(...ys), pos.rawY - d.fy));
+      const rs = await Promise.all(
+        d.items.map((i) =>
+          i.key === BALL_KEY
+            ? d.failed
+              ? Promise.resolve({ ok: true } as const)
+              : room.send('ball:drop', { x: i.x0 + dx, y: i.y0 + dy })
+            : room.send('token:drop', { tokenId: i.key, x: i.x0 + dx, y: i.y0 + dy }),
+        ),
+      );
+      const bad = rs.find((r) => !r.ok);
+      if (bad || d.failed) {
+        if (bad && !bad.ok) toast(bad.error, 'error');
+        room.resync();
+      }
+      return;
+    }
     if (d.kind === 'draw') {
       setPreview(null);
       const pos = toField(e.clientX, e.clientY);
@@ -354,9 +544,15 @@ export function Field(p: Props) {
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={() => {
+        const d = drag.current;
         drag.current = null;
         setPreview(null);
+        if (d?.kind === 'trace') {
+          stopTraceTimer();
+          room.endTrace(d.id);
+        }
       }}
+      onContextMenu={(e) => e.preventDefault()}
       role="application"
       aria-label="Campo de fútbol"
     >
@@ -386,6 +582,12 @@ export function Field(p: Props) {
             <MarkerShape key={m.id} m={markerDrag?.id === m.id ? { ...m, x: markerDrag.x, y: markerDrag.y } : m} L={L} W={W} scale={f.tokenRadius} />
           ))}
         </g>
+        <g className="layer-traces" pointerEvents="none">
+          {room.traces.map((t) => (
+            <TraceShape key={t.id} t={t} L={L} W={W} />
+          ))}
+        </g>
+        {state.board.ball.visible && <BallTrail x={state.board.ball.x * L} y={state.board.ball.y * W} />}
         <g className="layer-tokens">
           {state.tokens.map((t) => (
             <TokenShape
@@ -396,6 +598,7 @@ export function Field(p: Props) {
               W={W}
               r={f.tokenRadius * t.size}
               selected={characters.get(t.characterId)?.id === p.selectedCharacterId}
+              grouped={groupSet.has(t.id)}
               mine={characters.get(t.characterId)?.ownerParticipantId === myId}
               owner={names.get(characters.get(t.characterId)?.ownerParticipantId ?? '') ?? 'Sin dueño'}
               lockedBy={state.locks[t.id] && state.locks[t.id] !== myId ? names.get(state.locks[t.id]) ?? '…' : null}
@@ -404,7 +607,8 @@ export function Field(p: Props) {
           ))}
         </g>
         {state.board.ball.visible && (
-          <g className="ball" data-kind="ball" transform={`translate(${state.board.ball.x * L} ${state.board.ball.y * W})`}>
+          <g className={`ball ${groupSet.has(BALL_KEY) ? 'grouped' : ''}`} data-kind="ball" transform={`translate(${state.board.ball.x * L} ${state.board.ball.y * W})`}>
+            {groupSet.has(BALL_KEY) && <circle r={1.65} fill="none" stroke="#39d98a" strokeWidth={0.18} strokeDasharray="0.5 0.3" className="group-ring" />}
             {ballImgOk ? (
               // Imagen de la pelota: client/public/pelota.png (cuadrada, fondo transparente).
               <image href={BALL_IMAGE} x={-1.2} y={-1.2} width={2.4} height={2.4} preserveAspectRatio="xMidYMid meet" onError={() => setBallImgOk(false)} />
@@ -424,6 +628,17 @@ export function Field(p: Props) {
 
 /* ---------- Formas ---------- */
 
+function newTraceId() {
+  return (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).slice(0, 36);
+}
+
+function TraceShape({ t, L, W }: { t: TraceView; L: number; W: number }) {
+  if (!t.points.length) return null;
+  const pts = t.points.map(([x, y]) => `${x * L},${y * W}`).join(' ');
+  if (t.points.length === 1) return <circle className="trace" cx={t.points[0][0] * L} cy={t.points[0][1] * W} r={0.3} fill={t.color} />;
+  return <polyline className="trace" points={pts} stroke={t.color} strokeWidth={0.38} fill="none" strokeLinecap="round" strokeLinejoin="round" filter="url(#glow)" />;
+}
+
 function initials(c?: CharacterView) {
   if (!c) return '?';
   return `${c.name[0] ?? ''}${c.surname[0] ?? ''}`.toUpperCase() || '?';
@@ -436,6 +651,7 @@ function TokenShape(props: {
   W: number;
   r: number;
   selected: boolean;
+  grouped: boolean;
   mine: boolean;
   owner: string;
   lockedBy: string | null;
@@ -448,6 +664,7 @@ function TokenShape(props: {
   return (
     <g className={`token ${selected ? 'selected' : ''}`} data-kind="token" data-id={t.id} transform={`translate(${t.x * L} ${t.y * W})`}>
       <title>{`${c ? `${c.name} ${c.surname}` : 'Personaje'} · ${props.owner}`}</title>
+      {props.grouped && <circle r={r + 0.95} fill="none" stroke="#39d98a" strokeWidth={0.18} strokeDasharray="0.5 0.3" className="group-ring" />}
       {selected && <circle r={r + 0.55} fill="none" stroke="#ffcc00" strokeWidth={0.18} strokeDasharray="0.6 0.35" className="sel-ring" />}
       <circle r={r} fill="#0d0f14" />
       <clipPath id={clip}>
