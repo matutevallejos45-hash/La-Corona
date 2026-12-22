@@ -128,6 +128,9 @@ Correspondencia con el modelo: `nombre→name`, `apellido→surname`, `edad→ag
 | `BoardSnapshot` | Puntos de guardado manuales del tablero |
 | `DiceRoll` | Tirada completa e inmutable. `hiddenAt` registra cuándo el DM limpió el historial visible: no se borra nada. Índice único `(roomId, actionId)`. |
 | `RoomEvent` | Auditoría: importaciones, expulsiones, permisos, cargas, etc. |
+| `Category` | Categorías de fichas por sala: `name`, `sortOrder`. `Character.categoryId` apunta acá (nulo = «Sin categoría»; borrar la categoría no borra personajes). |
+| `Scoreboard` | Nombres de equipo local y visitante de la sala. |
+| `Goal` | Gol: `team` (HOME o AWAY), `scorerCharacterId` (opcional) y `scorerName`. El resultado se calcula contando goles. |
 
 Las posiciones se guardan **normalizadas entre 0 y 1** (x = 0 a la izquierda, y = 0 arriba). Cambiar las medidas del campo o la cámara no las altera.
 
@@ -258,8 +261,19 @@ Usa una base de datos de pruebas: las pruebas crean salas nuevas.
 | 4. Dados: fórmulas, modificadores, Skills, tiradas de personaje, historial | Hecha y probada |
 | 5. Herramientas: pelota, marcadores, dibujos, trayectorias, áreas, permisos | Hecha y probada |
 | 6. Persistencia: guardado automático, guardado manual, puntos de guardado, duplicar, reconexión, reinicio | Hecha y probada |
-| 7. Pruebas | Automáticas (34) y en navegador con dos sesiones (Chrome headless). **Falta** probar con personas reales en equipos distintos por internet. |
+| 7. Pruebas | Automáticas (69) y en navegador con dos sesiones (Chrome headless). **Falta** probar con personas reales en equipos distintos por internet. |
 | 8. Despliegue | Preparado (`render.yaml` y guía). **Falta** crear los servicios en tu cuenta de Render y Neon. |
+
+## 9. Funcionalidades agregadas (diciembre 2026)
+
+- **Movimiento conjunto:** Shift + clic (o el botón «Selección múltiple») sobre tu ficha y la pelota; arrastrás cualquiera y se mueven juntas. Esc o «Deseleccionar» la limpia. El servidor valida cada pieza por separado (bloqueo de ficha, permiso de pelota).
+- **Marcador:** arriba del campo. Pestaña «Marcador»: el DM pone nombres de equipos y agrega, corrige o elimina goles; los jugadores solo ven.
+- **Tiradas en pantalla:** cada tirada nueva aparece unos segundos para todos («NOMBRE — Personaje: X / d20: 17 + 4 = 21»). El historial no cambia.
+- **Trazos temporales:** clic derecho y arrastrar. Se ven en vivo y el servidor los borra a los 4 s. No se guardan. Permiso «Trazos temporales» (habilitado por defecto).
+- **Estela de la pelota:** solo visual, en cada navegador.
+- **Categorías:** pestaña «Personajes». El DM crea, renombra, ordena, elimina y asigna; cada usuario pliega o despliega a su gusto (se recuerda en su navegador).
+- **Nat 1 / Nat 20:** el servidor marca la tirada (`critical`) cuando tiene exactamente un d20 y el natural es 1 o 20. Todos ven `client/public/animations/nat1.mp4` o `nat20.mp4` a pantalla completa; si falta el video, una animación de reemplazo. Se reproduce una vez por tirada y nunca al reconectar.
+- **Permisos por defecto:** en partidas nuevas «Mover la pelota» y «Trazos temporales» quedan habilitados; el DM los puede apagar. Las partidas creadas antes conservan lo que tenían guardado.
 
 ### Decisiones tomadas y pendientes
 
