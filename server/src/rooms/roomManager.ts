@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { DEFAULT_FIELD, DEFAULT_ROOM_SETTINGS, type SnapshotView } from '@shared/index';
 import { prisma } from '../database/prisma';
-import { readBall, readDrawings, readField, readMarkers, readSettings, toCharacterView, toRollView, toTokenView } from '../database/mappers';
+import { readBall, readDrawings, readField, readMarkers, readSettings, toCategoryView, toCharacterView, toGoalView, toRollView, toTokenView } from '../database/mappers';
 import { hashToken, newAdminKey, newId, randomToken } from '../auth/tokens';
 import { config } from '../config';
 import { LiveRoom } from './liveRoom';
@@ -38,6 +38,9 @@ async function fetchRoom(id: string): Promise<LiveRoom | null> {
       tokens: true,
       board: true,
       snapshots: { select: { id: true, label: true, createdAt: true }, orderBy: { createdAt: 'desc' } },
+      categories: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] },
+      scoreboard: true,
+      goals: { orderBy: { createdAt: 'asc' } },
     },
   });
   if (!r) return null;
@@ -66,6 +69,12 @@ async function fetchRoom(id: string): Promise<LiveRoom | null> {
   for (const t of r.tokens) room.tokens.set(t.id, toTokenView(t));
   room.rolls = rolls.reverse().map(toRollView);
   room.snapshots = r.snapshots.map(toSnapshotView);
+  room.categories = r.categories.map(toCategoryView);
+  room.scoreboard = {
+    homeName: r.scoreboard?.homeName ?? 'Local',
+    awayName: r.scoreboard?.awayName ?? 'Visitante',
+    goals: r.goals.map(toGoalView),
+  };
   // Si dos cargas compitieron, conservar la primera.
   const already = rooms.get(id);
   if (already) return already;
@@ -125,12 +134,25 @@ export async function createRoom(roomName: string, dmName: string): Promise<Crea
 
 /** Duplica una partida: configuración, personajes, fichas y tablero. No copia participantes ni historial. */
 export async function duplicateRoom(sourceId: string, dmName: string): Promise<CreatedRoom> {
-  const src = await prisma.gameRoom.findUnique({ where: { id: sourceId }, include: { characters: { include: { avatar: true } }, tokens: true, board: true } });
+  const src = await prisma.gameRoom.findUnique({
+    where: { id: sourceId },
+    include: { characters: { include: { avatar: true } }, tokens: true, board: true, categories: true, scoreboard: true },
+  });
   if (!src) throw new Error('Sala no encontrada');
   const created = await createRoom(`${src.name} (copia)`.slice(0, 60), dmName);
   const idMap = new Map<string, string>();
   await prisma.$transaction(async (tx) => {
     await tx.gameRoom.update({ where: { id: created.roomId }, data: { settings: src.settings as Prisma.InputJsonValue } });
+    // Categorías y nombres de los equipos (los goles no se copian: la copia empieza 0 a 0).
+    const catMap = new Map<string, string>();
+    for (const cat of src.categories) {
+      const cid = newId();
+      catMap.set(cat.id, cid);
+      await tx.category.create({ data: { id: cid, roomId: created.roomId, name: cat.name, sortOrder: cat.sortOrder } });
+    }
+    if (src.scoreboard) {
+      await tx.scoreboard.create({ data: { roomId: created.roomId, homeName: src.scoreboard.homeName, awayName: src.scoreboard.awayName } });
+    }
     for (const c of src.characters) {
       const nid = newId();
       idMap.set(c.id, nid);
@@ -155,6 +177,7 @@ export async function duplicateRoom(sourceId: string, dmName: string): Promise<C
           goals: c.goals,
           weapon: c.weapon,
           avatarUrl: c.avatar ? avatarPath(nid) : null,
+          categoryId: c.categoryId ? (catMap.get(c.categoryId) ?? null) : null,
         },
       });
       if (c.avatar) await tx.characterAvatar.create({ data: { characterId: nid, mimeType: c.avatar.mimeType, data: c.avatar.data } });

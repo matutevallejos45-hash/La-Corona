@@ -1,6 +1,8 @@
 import type {
   BallState,
   BoardStateView,
+  CategoryView,
+  ScoreboardView,
   CharacterView,
   DiceRollView,
   Drawing,
@@ -54,6 +56,10 @@ export class LiveRoom {
   version: number;
   rolls: DiceRollView[] = [];
   snapshots: SnapshotView[] = [];
+  categories: CategoryView[] = [];
+  scoreboard: ScoreboardView = { homeName: 'Local', awayName: 'Visitante', goals: [] };
+  /** Trazos temporales activos: id → autor y temporizador de borrado. No se guardan. */
+  traces = new Map<string, { participantId: string; points: number; timer: NodeJS.Timeout | null }>();
   locks = new Map<string, Lock>();
   private processed = new Map<string, unknown>();
   lastActivity = Date.now();
@@ -193,6 +199,8 @@ export class LiveRoom {
       rolls: this.rolls,
       locks: this.locksView(),
       snapshots: me.role === 'DM' ? this.snapshots : [],
+      categories: this.categories,
+      scoreboard: this.scoreboard,
     };
   }
 }
