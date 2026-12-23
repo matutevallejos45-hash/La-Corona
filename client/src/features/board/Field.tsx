@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
-import type { CharacterView, Drawing, Marker, RoomState, TokenView, TraceView } from '@shared/index';
+import { cardStatus, type CardStatus, type CharacterView, type Drawing, type Marker, type RoomState, type TokenView, type TraceView } from '@shared/index';
 import type { RoomApi } from '../../hooks/useRoom';
 import { useToast } from '../../hooks/useToasts';
 import { assetUrl } from '../../services/config';
@@ -599,6 +599,7 @@ export function Field(p: Props) {
               r={f.tokenRadius * t.size}
               selected={characters.get(t.characterId)?.id === p.selectedCharacterId}
               grouped={groupSet.has(t.id)}
+              cards={cardStatus(state.sanctions, t.characterId)}
               mine={characters.get(t.characterId)?.ownerParticipantId === myId}
               owner={names.get(characters.get(t.characterId)?.ownerParticipantId ?? '') ?? 'Sin dueño'}
               lockedBy={state.locks[t.id] && state.locks[t.id] !== myId ? names.get(state.locks[t.id]) ?? '…' : null}
@@ -632,6 +633,22 @@ function newTraceId() {
   return (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).slice(0, 36);
 }
 
+/** Tarjetita junto a la ficha (arriba a la derecha). Escala con la ficha y no captura clics. */
+function CardBadge({ r, cards }: { r: number; cards: CardStatus }) {
+  const h = Math.max(0.9, r * 0.62);
+  const w = h * 0.7;
+  const x = r * 0.55;
+  const y = -r * 1.15;
+  const red = !!cards.red;
+  return (
+    <g className="card-badge" pointerEvents="none" transform={`translate(${x} ${y}) rotate(12)`}>
+      {/* Doble amarilla: se ve la amarilla detrás de la roja */}
+      {cards.red === 'SECOND_YELLOW' && <rect x={-w * 0.35} y={h * 0.05} width={w} height={h} rx={h * 0.08} fill="#ffd400" stroke="#07080b" strokeWidth={0.08} transform="rotate(-14)" />}
+      <rect width={w} height={h} rx={h * 0.08} fill={red ? '#ff2b3d' : '#ffd400'} stroke="#07080b" strokeWidth={0.1} />
+    </g>
+  );
+}
+
 function TraceShape({ t, L, W }: { t: TraceView; L: number; W: number }) {
   if (!t.points.length) return null;
   const pts = t.points.map(([x, y]) => `${x * L},${y * W}`).join(' ');
@@ -652,6 +669,7 @@ function TokenShape(props: {
   r: number;
   selected: boolean;
   grouped: boolean;
+  cards: CardStatus;
   mine: boolean;
   owner: string;
   lockedBy: string | null;
@@ -678,6 +696,7 @@ function TokenShape(props: {
         </text>
       )}
       <circle r={r} fill="none" stroke={ring} strokeWidth={selected ? 0.32 : 0.22} filter={selected ? 'url(#glow)' : undefined} />
+      {(props.cards.yellows > 0 || props.cards.red) && <CardBadge r={r} cards={props.cards} />}
       {props.lockedBy && <circle r={r + 0.3} fill="none" stroke="#ff4d5e" strokeWidth={0.14} strokeDasharray="0.4 0.3" />}
       {props.showName && c && (
         <g className="token-label" transform={`translate(0 ${r + 1.05})`}>

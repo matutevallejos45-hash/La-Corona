@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { DEFAULT_FIELD, DEFAULT_ROOM_SETTINGS, type SnapshotView } from '@shared/index';
 import { prisma } from '../database/prisma';
-import { readBall, readDrawings, readField, readMarkers, readSettings, toCategoryView, toCharacterView, toGoalView, toRollView, toTokenView } from '../database/mappers';
+import { readBall, readDrawings, readField, readMarkers, readSettings, toCategoryView, toCharacterView, toGoalView, toRollView, toSanctionView, toTokenView } from '../database/mappers';
 import { hashToken, newAdminKey, newId, randomToken } from '../auth/tokens';
 import { config } from '../config';
 import { LiveRoom } from './liveRoom';
@@ -41,6 +41,7 @@ async function fetchRoom(id: string): Promise<LiveRoom | null> {
       categories: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] },
       scoreboard: true,
       goals: { orderBy: { createdAt: 'asc' } },
+      sanctions: { orderBy: { createdAt: 'asc' }, take: 1000 },
     },
   });
   if (!r) return null;
@@ -75,6 +76,7 @@ async function fetchRoom(id: string): Promise<LiveRoom | null> {
     awayName: r.scoreboard?.awayName ?? 'Visitante',
     goals: r.goals.map(toGoalView),
   };
+  room.sanctions = r.sanctions.map(toSanctionView);
   // Si dos cargas compitieron, conservar la primera.
   const already = rooms.get(id);
   if (already) return already;

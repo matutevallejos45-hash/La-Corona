@@ -1,4 +1,5 @@
-import type { BoardToken, Category, Character, DiceRoll, Goal, RoomParticipant } from '@prisma/client';
+import type { BoardToken, Category, Character, DiceRoll, Goal, RoomParticipant, Sanction } from '@prisma/client';
+import type { SanctionView } from '@shared/index';
 import {
   DEFAULT_FIELD,
   DEFAULT_ROOM_SETTINGS,
@@ -100,6 +101,24 @@ export type ParticipantRow = RoomParticipant;
 
 export function toCategoryView(c: Category) {
   return { id: c.id, name: c.name, sortOrder: c.sortOrder };
+}
+
+export function toSanctionView(s: Sanction): SanctionView {
+  return {
+    id: s.id,
+    characterId: s.characterId,
+    characterName: s.characterName,
+    ownerParticipantId: s.ownerParticipantId,
+    ownerName: s.ownerName,
+    type: s.type,
+    reason: s.reason,
+    dmParticipantId: s.dmParticipantId,
+    causeId: s.causeId,
+    createdAt: s.createdAt.toISOString(),
+    revokedAt: s.revokedAt?.toISOString() ?? null,
+    revokedById: s.revokedById,
+    revokeNote: s.revokeNote,
+  };
 }
 
 export function toGoalView(g: Goal) {

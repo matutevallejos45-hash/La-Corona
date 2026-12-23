@@ -16,6 +16,9 @@ import type {
   TokenView,
   CategoryView,
   ScoreboardView,
+  SanctionView,
+  CardAnnounce,
+  SoundEffect,
 } from './state';
 
 export type Ack<T = unknown> = (res: { ok: true; data?: T } | { ok: false; error: string }) => void;
@@ -58,6 +61,10 @@ export interface ClientToServerEvents {
   'goal:add': (p: Payload<'goalAdd'>, ack: Ack) => void;
   'goal:update': (p: Payload<'goalUpdate'>, ack: Ack) => void;
   'goal:remove': (p: Payload<'goalRemove'>, ack: Ack) => void;
+  'card:give': (p: Payload<'cardGive'>, ack: Ack) => void;
+  'card:revoke': (p: Payload<'cardRevoke'>, ack: Ack) => void;
+  'card:clearAll': (p: Payload<'cardClearAll'>, ack: Ack) => void;
+  'sound:play': (p: Payload<'soundPlay'>, ack: Ack) => void;
   'category:create': (p: Payload<'categoryCreate'>, ack: Ack) => void;
   'category:rename': (p: Payload<'categoryRename'>, ack: Ack) => void;
   'category:delete': (p: Payload<'categoryDelete'>, ack: Ack) => void;
@@ -92,6 +99,12 @@ export interface ServerToClientEvents {
   'save:status': (s: { status: SaveStatus; at: string; message?: string }) => void;
   'session:ended': (p: { reason: 'kicked' | 'closed' | 'replaced' | 'invalid'; message: string }) => void;
   'scoreboard': (s: ScoreboardView) => void;
+  /** Historial completo de sanciones de la sala (el estado de cada ficha se deriva de acá). */
+  'sanctions': (s: SanctionView[]) => void;
+  /** Anuncio en vivo de una tarjeta (id único; no se reenvía al reconectar). */
+  'card:announce': (a: CardAnnounce) => void;
+  /** Efecto de sonido en vivo (id único; solo el identificador del efecto, nunca el audio). */
+  'sound': (p: { id: string; effect: SoundEffect }) => void;
   'categories': (c: CategoryView[]) => void;
   /** Puntos nuevos de un trazo temporal (se agregan a los anteriores). */
   'trace:points': (p: { id: string; participantId: string; color: string; points: [number, number][] }) => void;

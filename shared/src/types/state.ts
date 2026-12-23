@@ -141,6 +141,55 @@ export interface ScoreboardView {
 }
 
 /** Trazo temporal (clic derecho). No se guarda: desaparece a los 4 s. */
+export type SanctionType = 'YELLOW' | 'RED_DIRECT' | 'RED_SECOND_YELLOW';
+
+/** Tarjeta aplicada por el DM. Las retiradas siguen en el historial con revokedAt. */
+export interface SanctionView {
+  id: string;
+  characterId: string | null;
+  characterName: string;
+  ownerParticipantId: string | null;
+  ownerName: string;
+  type: SanctionType;
+  reason: string;
+  dmParticipantId: string | null;
+  causeId: string | null;
+  createdAt: string;
+  revokedAt: string | null;
+  revokedById: string | null;
+  revokeNote: string;
+}
+
+/** Estado vigente de tarjetas de un personaje (derivado de las sanciones no retiradas). */
+export interface CardStatus {
+  yellows: number;
+  red: 'DIRECT' | 'SECOND_YELLOW' | null;
+}
+
+export function cardStatus(sanctions: SanctionView[], characterId: string): CardStatus {
+  let yellows = 0;
+  let red: CardStatus['red'] = null;
+  for (const s of sanctions) {
+    if (s.characterId !== characterId || s.revokedAt) continue;
+    if (s.type === 'YELLOW') yellows++;
+    else if (s.type === 'RED_DIRECT') red = 'DIRECT';
+    else if (s.type === 'RED_SECOND_YELLOW' && red !== 'DIRECT') red = 'SECOND_YELLOW';
+  }
+  return { yellows, red };
+}
+
+/** Anuncio a pantalla completa (solo en vivo; id único para no repetirlo). */
+export interface CardAnnounce {
+  id: string;
+  kind: 'YELLOW' | 'RED';
+  cause: 'YELLOW' | 'DIRECT' | 'SECOND_YELLOW';
+  characterName: string;
+  ownerName: string;
+  reason: string;
+}
+
+export type SoundEffect = 'whistle' | 'goal';
+
 export interface TraceView {
   id: string;
   participantId: string;
@@ -185,6 +234,7 @@ export interface RoomState {
   snapshots: SnapshotView[];
   categories: CategoryView[];
   scoreboard: ScoreboardView;
+  sanctions: SanctionView[];
 }
 
 export type SaveStatus = 'saving' | 'saved' | 'error';

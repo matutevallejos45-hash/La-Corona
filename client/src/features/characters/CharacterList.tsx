@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { CategoryView, CharacterView, RoomState } from '@shared/index';
+import { cardStatus, type CategoryView, type CharacterView, type RoomState } from '@shared/index';
 import type { RoomApi } from '../../hooks/useRoom';
 import { useToast } from '../../hooks/useToasts';
 import { assetUrl } from '../../services/config';
@@ -57,6 +57,7 @@ export function CharacterList({ state, room, onSelect, onImport, canImport }: { 
   const row = (c: CharacterView) => {
     const onField = state.tokens.some((t) => t.characterId === c.id);
     const img = assetUrl(c.avatarUrl);
+    const cs = cardStatus(state.sanctions, c.id);
     return (
       <li key={c.id} className="char-li">
         <button className="char-row" onClick={() => onSelect(c.id)}>
@@ -64,6 +65,8 @@ export function CharacterList({ state, room, onSelect, onImport, canImport }: { 
           <span className="char-row-name">
             <b>
               {c.name} {c.surname}
+              {cs.yellows > 0 && !cs.red && <i className="mini-card yellow" title="Amonestado" />}
+              {cs.red && <i className="mini-card red" title="Expulsado" />}
             </b>
             <small className="muted">
               Nv. {c.level} · {names.get(c.ownerParticipantId ?? '') ?? 'sin jugador'}

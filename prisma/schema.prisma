@@ -49,6 +49,7 @@ model GameRoom {
   snapshots    BoardSnapshot[]
   categories   Category[]
   scoreboard   Scoreboard?
+  sanctions    Sanction[]
   goals        Goal[]
 }
 
@@ -106,6 +107,7 @@ model Character {
   avatar      CharacterAvatar?
   rolls       DiceRoll[]
   scoredGoals Goal[]
+  sanctions   Sanction[]
 
   @@index([roomId])
   @@index([ownerParticipantId])
@@ -254,4 +256,36 @@ model Goal {
   character Character? @relation(fields: [scorerCharacterId], references: [id], onDelete: SetNull)
 
   @@index([roomId, createdAt])
+}
+
+enum SanctionType {
+  YELLOW
+  RED_DIRECT
+  RED_SECOND_YELLOW
+}
+
+/// Tarjetas aplicadas por el DM. Nunca se borran: al corregir se marcan como retiradas.
+model Sanction {
+  id                 String       @id
+  roomId             String
+  characterId        String?
+  /// Datos copiados en el momento de la sanción (el historial no cambia si el personaje se edita o se borra).
+  characterName      String       @db.VarChar(170)
+  ownerParticipantId String?
+  ownerName          String       @db.VarChar(80)
+  type               SanctionType
+  reason             String       @default("") @db.VarChar(200)
+  dmParticipantId    String?
+  /// Para la roja por acumulación: id de la segunda amarilla que la provocó.
+  causeId            String?
+  createdAt          DateTime     @default(now())
+  revokedAt          DateTime?
+  revokedById        String?
+  revokeNote         String       @default("") @db.VarChar(200)
+
+  room      GameRoom   @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  character Character? @relation(fields: [characterId], references: [id], onDelete: SetNull)
+
+  @@index([roomId, createdAt])
+  @@index([characterId])
 }

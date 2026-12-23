@@ -123,6 +123,10 @@ export const schemas = {
   characterCategory: z.object({ ...base, characterId: id, categoryId: id.nullable() }),
   traceDraw: z.object({ traceId: z.string().min(4).max(40), points: z.array(z.tuple([coord, coord])).min(1).max(60), color: color.default('#5cc8ff') }),
   traceEnd: z.object({ traceId: z.string().min(4).max(40) }),
+  cardGive: z.object({ ...base, characterId: id, kind: z.enum(['YELLOW', 'RED']), reason: z.string().trim().max(200).default('') }),
+  cardRevoke: z.object({ ...base, sanctionId: id, note: z.string().trim().max(200).default('') }),
+  cardClearAll: z.object({ ...base }),
+  soundPlay: z.object({ ...base, effect: z.enum(['whistle', 'goal']) }),
 };
 
 export type Schemas = typeof schemas;

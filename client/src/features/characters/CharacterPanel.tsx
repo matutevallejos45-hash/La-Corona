@@ -5,6 +5,7 @@ import { useToast } from '../../hooks/useToasts';
 import { api } from '../../services/api';
 import { assetUrl } from '../../services/config';
 import { sessions } from '../../services/sessions';
+import { CardsSection } from '../cards/CardsSection';
 import { CharacterRollForm } from '../dice/CharacterRollForm';
 import { ImportDialog } from './ImportDialog';
 import { RadarChart } from './RadarChart';
@@ -123,6 +124,8 @@ export function CharacterPanel({ c, state, room, canPlace, canMove, onPlace, onC
           <CharacterRollForm room={room} characters={[c]} initialCharacterId={c.id} />
         </section>
       )}
+
+      <CardsSection c={c} state={state} room={room} />
 
       <section>
         <RadarChart values={c.stats} size={250} />

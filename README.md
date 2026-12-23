@@ -131,6 +131,7 @@ Correspondencia con el modelo: `nombre→name`, `apellido→surname`, `edad→ag
 | `Category` | Categorías de fichas por sala: `name`, `sortOrder`. `Character.categoryId` apunta acá (nulo = «Sin categoría»; borrar la categoría no borra personajes). |
 | `Scoreboard` | Nombres de equipo local y visitante de la sala. |
 | `Goal` | Gol: `team` (HOME o AWAY), `scorerCharacterId` (opcional) y `scorerName`. El resultado se calcula contando goles. |
+| `Sanction` | Tarjetas: `type` (YELLOW, RED_DIRECT o RED_SECOND_YELLOW), personaje y jugador copiados al momento, `reason`, `dmParticipantId`, `causeId` (2.ª amarilla que causó la roja), `revokedAt`/`revokeNote` (correcciones: nunca se borra). |
 
 Las posiciones se guardan **normalizadas entre 0 y 1** (x = 0 a la izquierda, y = 0 arriba). Cambiar las medidas del campo o la cámara no las altera.
 
@@ -261,7 +262,7 @@ Usa una base de datos de pruebas: las pruebas crean salas nuevas.
 | 4. Dados: fórmulas, modificadores, Skills, tiradas de personaje, historial | Hecha y probada |
 | 5. Herramientas: pelota, marcadores, dibujos, trayectorias, áreas, permisos | Hecha y probada |
 | 6. Persistencia: guardado automático, guardado manual, puntos de guardado, duplicar, reconexión, reinicio | Hecha y probada |
-| 7. Pruebas | Automáticas (69) y en navegador con dos sesiones (Chrome headless). **Falta** probar con personas reales en equipos distintos por internet. |
+| 7. Pruebas | Automáticas (79) y en navegador con dos sesiones (Chrome headless). **Falta** probar con personas reales en equipos distintos por internet. |
 | 8. Despliegue | Preparado (`render.yaml` y guía). **Falta** crear los servicios en tu cuenta de Render y Neon. |
 
 ## 9. Funcionalidades agregadas (diciembre 2026)
@@ -274,6 +275,13 @@ Usa una base de datos de pruebas: las pruebas crean salas nuevas.
 - **Categorías:** pestaña «Personajes». El DM crea, renombra, ordena, elimina y asigna; cada usuario pliega o despliega a su gusto (se recuerda en su navegador).
 - **Nat 1 / Nat 20:** el servidor marca la tirada (`critical`) cuando tiene exactamente un d20 y el natural es 1 o 20. Todos ven `client/public/animations/nat1.mp4` o `nat20.mp4` a pantalla completa; si falta el video, una animación de reemplazo. Se reproduce una vez por tirada y nunca al reconectar.
 - **Permisos por defecto:** en partidas nuevas «Mover la pelota» y «Trazos temporales» quedan habilitados; el DM los puede apagar. Las partidas creadas antes conservan lo que tenían guardado.
+
+## 10. Tarjetas y efectos de sonido (diciembre 2026)
+
+- **Tarjetas (solo DM, validado en el servidor):** desde la ficha del personaje: «Amarilla», «Roja directa», motivo opcional, historial y «Retirar». La 2.ª amarilla guarda la amarilla y una roja por acumulación (`RED_SECOND_YELLOW`), distinta de la roja directa. Retirar una amarilla cae también la roja por acumulación; retirar esa roja cae también la 2.ª amarilla. En «Marcador», el DM puede retirar todas las tarjetas vigentes para un partido nuevo (quedan en el historial).
+- **Indicador:** tarjetita arriba a la derecha de la ficha; con doble amarilla se ve la amarilla detrás de la roja. Una roja **no** saca la ficha del campo ni bloquea su movimiento.
+- **Anuncio a pantalla completa:** distinto para amarilla, roja directa y doble amarilla. Videos opcionales `client/public/animations/amarilla.mp4` y `roja.mp4`; si faltan, animación CSS.
+- **Efectos de sonido (solo DM):** recuadro «Efectos de sonido» en el campo: SILBATO y SONIDO DE GOL. Se envía solo el id del efecto. Archivos: `client/public/audio/whistle.mp3` y `goal.mp3`; si faltan, cada navegador genera un tono de prueba. Si el navegador bloquea el audio aparece «Activar sonido». No modifican el marcador.
 
 ### Decisiones tomadas y pendientes
 

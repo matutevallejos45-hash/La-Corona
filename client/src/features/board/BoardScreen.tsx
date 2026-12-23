@@ -12,7 +12,10 @@ import { CharacterPanel } from '../characters/CharacterPanel';
 import { ImportDialog } from '../characters/ImportDialog';
 import { DicePanel } from '../dice/DicePanel';
 import { HistoryPanel } from '../history/HistoryPanel';
+import { CardOverlay } from '../cards/CardOverlay';
 import { CritOverlay } from '../dice/CritOverlay';
+import { SoundLayer } from '../sound/SoundLayer';
+import { SoundPanel } from '../sound/SoundPanel';
 import { RollOverlay } from '../dice/RollOverlay';
 import { Scoreboard } from '../score/Scoreboard';
 import { ScorePanel } from '../score/ScorePanel';
@@ -173,6 +176,7 @@ export function BoardScreen({ room, state, adminKey, onLeave }: { room: RoomApi;
           />
           <Scoreboard sb={state.scoreboard} onOpen={() => (setTab('score'), setSidebar(true))} />
           <RollOverlay room={room} />
+          {isDM && <SoundPanel room={room} />}
           <div className={`group-bar ${group.length ? 'active' : ''}`}>
             <button className={`btn btn-sm ${multi ? 'btn-gold' : ''}`} onClick={() => setMulti((v) => !v)} aria-pressed={multi} title="También: Shift + clic sobre fichas o la pelota">
               {multi ? 'Selección múltiple: activa' : 'Selección múltiple'}
@@ -281,6 +285,8 @@ export function BoardScreen({ room, state, adminKey, onLeave }: { room: RoomApi;
         )}
       </main>
       <CritOverlay room={room} />
+      <CardOverlay room={room} />
+      <SoundLayer room={room} />
       {importing && <ImportDialog room={room} onClose={() => setImporting(false)} onImported={(c) => select(c.id)} />}
     </div>
   );

@@ -3,6 +3,7 @@ import type {
   BoardStateView,
   CategoryView,
   ScoreboardView,
+  SanctionView,
   CharacterView,
   DiceRollView,
   Drawing,
@@ -58,6 +59,8 @@ export class LiveRoom {
   snapshots: SnapshotView[] = [];
   categories: CategoryView[] = [];
   scoreboard: ScoreboardView = { homeName: 'Local', awayName: 'Visitante', goals: [] };
+  /** Historial de tarjetas (incluye las retiradas). */
+  sanctions: SanctionView[] = [];
   /** Trazos temporales activos: id → autor y temporizador de borrado. No se guardan. */
   traces = new Map<string, { participantId: string; points: number; timer: NodeJS.Timeout | null }>();
   locks = new Map<string, Lock>();
@@ -201,6 +204,7 @@ export class LiveRoom {
       snapshots: me.role === 'DM' ? this.snapshots : [],
       categories: this.categories,
       scoreboard: this.scoreboard,
+      sanctions: this.sanctions,
     };
   }
 }

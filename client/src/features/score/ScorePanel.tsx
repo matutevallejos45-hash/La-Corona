@@ -96,6 +96,17 @@ export function ScorePanel({ state, room }: { state: RoomState; room: RoomApi })
         ))}
       </ol>
       {!isDM && <p className="muted small">Solo el DM registra y corrige los goles.</p>}
+      {isDM && state.sanctions.some((s) => !s.revokedAt) && (
+        <button
+          className="btn btn-sm btn-ghost"
+          onClick={() => {
+            if (confirm('¿Retirar todas las tarjetas vigentes para empezar un partido nuevo? Quedan en el historial.'))
+              void room.send('card:clearAll', {}).then((r) => (r.ok ? toast('Tarjetas reiniciadas.') : toast(r.error ?? 'Error', 'error')));
+          }}
+        >
+          Nuevo partido: retirar todas las tarjetas
+        </button>
+      )}
     </div>
   );
 }

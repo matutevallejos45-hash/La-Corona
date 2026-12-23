@@ -8,6 +8,7 @@ import { registerRoomHandlers } from '../rooms/handlers';
 import { registerBoardHandlers } from '../board/handlers';
 import { registerCharacterHandlers } from '../characters/handlers';
 import { registerDiceHandlers } from '../dice/handlers';
+import { registerCardHandlers } from '../cards/handlers';
 import { registerScoreHandlers } from '../score/handlers';
 import { registerCategoryHandlers } from '../characters/categories';
 import { endTracesOf, registerTraceHandlers } from '../board/traces';
@@ -90,6 +91,7 @@ export function createSocketServer(http: HttpServer) {
     registerCharacterHandlers(socket, ctx, limit);
     registerDiceHandlers(socket, ctx, limit);
     registerScoreHandlers(socket, ctx, limit);
+    registerCardHandlers(socket, ctx, limit);
     registerCategoryHandlers(socket, ctx, limit);
     registerTraceHandlers(socket, ctx, moveLimit);
 

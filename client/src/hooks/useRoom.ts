@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import type { Ack, ClientToServerEvents, DiceRollView, RoomState, SaveStatus, ServerToClientEvents, TraceView } from '@shared/index';
+import type { Ack, CardAnnounce, ClientToServerEvents, DiceRollView, SoundEffect, RoomState, SaveStatus, ServerToClientEvents, TraceView } from '@shared/index';
 import { SERVER_URL, SERVER_URL_ERROR } from '../services/config';
 import { newActionId } from '../services/sessions';
 
@@ -44,6 +44,9 @@ export function useRoom(roomId: string, sessionToken: string | null) {
   const [traces, setTraces] = useState<TraceView[]>([]);
   /** Suscriptores a tiradas EN VIVO (no se disparan con el historial al reconectar). */
   const rollListeners = useRef(new Set<(r: DiceRollView) => void>());
+  /** Suscriptores a anuncios de tarjetas y sonidos EN VIVO. */
+  const cardListeners = useRef(new Set<(a: CardAnnounce) => void>());
+  const soundListeners = useRef(new Set<(p: { id: string; effect: SoundEffect }) => void>());
   const patch = useCallback((fn: (s: RoomState) => RoomState) => dispatch({ type: 'patch', fn }), []);
 
   useEffect(() => {
@@ -107,6 +110,9 @@ export function useRoom(roomId: string, sessionToken: string | null) {
     });
     socket.on('scoreboard', (scoreboard) => patch((s) => ({ ...s, scoreboard })));
     socket.on('categories', (categories) => patch((s) => ({ ...s, categories })));
+    socket.on('sanctions', (sanctions) => patch((s) => ({ ...s, sanctions })));
+    socket.on('card:announce', (a) => cardListeners.current.forEach((fn) => fn(a)));
+    socket.on('sound', (p) => soundListeners.current.forEach((fn) => fn(p)));
     socket.on('trace:points', (t) =>
       setTraces((list) => {
         const i = list.findIndex((x) => x.id === t.id);
@@ -189,6 +195,19 @@ export function useRoom(roomId: string, sessionToken: string | null) {
     };
   }, []);
 
+  const onCard = useCallback((fn: (a: CardAnnounce) => void) => {
+    cardListeners.current.add(fn);
+    return () => {
+      cardListeners.current.delete(fn);
+    };
+  }, []);
+  const onSound = useCallback((fn: (p: { id: string; effect: SoundEffect }) => void) => {
+    soundListeners.current.add(fn);
+    return () => {
+      soundListeners.current.delete(fn);
+    };
+  }, []);
+
   /** Trazo temporal propio: se dibuja localmente y se envía a la sala (volátil). */
   const drawTrace = useCallback((id: string, color: string, points: [number, number][], participantId: string) => {
     setTraces((list) => {
@@ -208,7 +227,7 @@ export function useRoom(roomId: string, sessionToken: string | null) {
     setTimeout(() => setTraces((list) => list.filter((x) => x.id !== id)), 6000);
   }, []);
 
-  return { state, connection, save, ended, authError, send, stream, grab, patch, resync, traces, onRoll, drawTrace, endTrace };
+  return { state, connection, save, ended, authError, send, stream, grab, patch, resync, traces, onRoll, onCard, onSound, drawTrace, endTrace };
 }
 
 export type RoomApi = ReturnType<typeof useRoom>;
