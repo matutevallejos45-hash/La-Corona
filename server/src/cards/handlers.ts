@@ -99,6 +99,25 @@ export function registerCardHandlers(socket: AppSocket, ctx: () => Ctx | null, l
     return { revoked };
   });
 
+  /**
+   * Limpia el historial visible de un personaje: oculta sus tarjetas ya retiradas.
+   * Las vigentes no se tocan. Las filas quedan en la base (hiddenAt) para auditoría.
+   */
+  on(ctx, socket, 'card:clearHistory', 'cardClearHistory', limit, async (c, d) => {
+    requireDM(c.me);
+    const n = await c.persistence.run(c.room.id, async () => {
+      const ids = c.room.sanctions.filter((s) => s.characterId === d.characterId && s.revokedAt).map((s) => s.id);
+      if (!ids.length) return 0;
+      await prisma.sanction.updateMany({ where: { id: { in: ids }, roomId: c.room.id }, data: { hiddenAt: new Date() } });
+      const set = new Set(ids);
+      c.room.sanctions = c.room.sanctions.filter((s) => !set.has(s.id));
+      return ids.length;
+    });
+    if (n) emitSanctions(c);
+    audit(c, 'card.clearHistory', { characterId: d.characterId, count: n });
+    return { count: n };
+  });
+
   /** Nuevo partido: retira todas las tarjetas vigentes de la sala (quedan en el historial). */
   on(ctx, socket, 'card:clearAll', 'cardClearAll', limit, async (c) => {
     requireDM(c.me);

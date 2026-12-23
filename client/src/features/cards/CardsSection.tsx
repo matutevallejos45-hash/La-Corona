@@ -54,6 +54,17 @@ export function CardsSection({ c, state, room }: { c: CharacterView; state: Room
             <button className="btn btn-sm btn-red" disabled={busy || !!st.red} onClick={() => give('RED')}>
               Roja directa
             </button>
+            <button
+              className="btn btn-sm btn-ghost"
+              disabled={busy || !history.some((s) => s.revokedAt)}
+              title="Quita de la lista las tarjetas retiradas de este jugador. Las vigentes se mantienen."
+              onClick={() => {
+                if (!confirm(`¿Limpiar el historial de tarjetas de ${c.name}? Se quitan las tarjetas retiradas; las vigentes se mantienen.`)) return;
+                void room.send('card:clearHistory', { characterId: c.id }).then((r) => (r.ok ? toast('Historial de tarjetas limpio.') : toast(r.error, 'error')));
+              }}
+            >
+              Limpiar historial
+            </button>
           </div>
           {st.red && <small className="muted">Ya está expulsado. Para corregirlo, retirá la roja en el historial.</small>}
         </div>

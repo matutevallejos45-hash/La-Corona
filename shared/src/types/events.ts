@@ -64,6 +64,7 @@ export interface ClientToServerEvents {
   'card:give': (p: Payload<'cardGive'>, ack: Ack) => void;
   'card:revoke': (p: Payload<'cardRevoke'>, ack: Ack) => void;
   'card:clearAll': (p: Payload<'cardClearAll'>, ack: Ack) => void;
+  'card:clearHistory': (p: Payload<'cardClearHistory'>, ack: Ack) => void;
   'sound:play': (p: Payload<'soundPlay'>, ack: Ack) => void;
   'category:create': (p: Payload<'categoryCreate'>, ack: Ack) => void;
   'category:rename': (p: Payload<'categoryRename'>, ack: Ack) => void;

@@ -267,3 +267,5 @@
   .sound-panel { top: 112px; bottom: auto; right: 8px; }
   .sound-panel > div { flex-direction: column; }
 }
+.cards-section .row-gap { flex-wrap: nowrap; gap: 6px; }
+.cards-section .row-gap .btn { flex: 1 1 auto; padding-left: 8px; padding-right: 8px; font-size: 11px; white-space: nowrap; }

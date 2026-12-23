@@ -41,7 +41,7 @@ async function fetchRoom(id: string): Promise<LiveRoom | null> {
       categories: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] },
       scoreboard: true,
       goals: { orderBy: { createdAt: 'asc' } },
-      sanctions: { orderBy: { createdAt: 'asc' }, take: 1000 },
+      sanctions: { where: { hiddenAt: null }, orderBy: { createdAt: 'asc' }, take: 1000 },
     },
   });
   if (!r) return null;

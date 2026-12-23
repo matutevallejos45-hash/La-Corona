@@ -282,6 +282,8 @@ model Sanction {
   revokedAt          DateTime?
   revokedById        String?
   revokeNote         String       @default("") @db.VarChar(200)
+  /// El DM limpió el historial visible de ese personaje: la fila se conserva en la base.
+  hiddenAt           DateTime?
 
   room      GameRoom   @relation(fields: [roomId], references: [id], onDelete: Cascade)
   character Character? @relation(fields: [characterId], references: [id], onDelete: SetNull)

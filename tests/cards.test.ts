@@ -108,6 +108,20 @@ describe.skipIf(!DB)('tarjetas y sonidos', () => {
     expect(s.find((x) => x.id === red2.id)!.revokeNote).toBe('No era falta');
   });
 
+  it('limpiar historial de un personaje: quita solo las retiradas, solo el DM, y no vuelven al reiniciar', async () => {
+    expect((await p1.emit('card:clearHistory', { actionId: nextAid(), characterId: samuelId })).ok).toBe(false);
+    const r = await dm.emit('card:clearHistory', { actionId: nextAid(), characterId: samuelId });
+    expect(r.data.count).toBe(2);
+    const n = count(p2, 'sanctions');
+    await new Promise((r) => setTimeout(r, 200));
+    expect(count(p2, 'sanctions')).toBeGreaterThanOrEqual(n);
+    const s = p2.events.filter((e) => e.name === 'sanctions').at(-1)!.data as SanctionView[];
+    expect(s.filter((x) => x.characterId === samuelId).map((x) => x.type)).toEqual(['YELLOW']);
+    expect(cardStatus(s, samuelId)).toEqual({ yellows: 1, red: null });
+    // Las de otro personaje no se tocan.
+    expect(s.some((x) => x.characterId === leoId && x.revokedAt)).toBe(true);
+  });
+
   it('9. la sanción sigue asociada a la ficha cuando se mueve', async () => {
     expect((await p1.emit('token:grab', { tokenId: samuelToken })).ok).toBe(true);
     expect((await p1.emit('token:drop', { actionId: nextAid(), tokenId: samuelToken, x: 0.7, y: 0.2 })).ok).toBe(true);
@@ -153,7 +167,8 @@ describe.skipIf(!DB)('tarjetas y sonidos', () => {
     p1 = await client(srv.base, roomId, p1Token);
     expect(cardStatus(p1.state.sanctions, samuelId)).toEqual({ yellows: 1, red: null });
     expect(cardStatus(p1.state.sanctions, leoId).red).toBe('DIRECT');
-    expect(p1.state.sanctions.filter((s) => s.revokedAt).length).toBe(3);
+    expect(p1.state.sanctions.filter((s) => s.revokedAt).length).toBe(1);
+    expect(p1.state.sanctions.filter((s) => s.characterId === samuelId)).toHaveLength(1);
     await new Promise((r) => setTimeout(r, 300));
     expect(count(p1, 'card:announce') + count(p1, 'sound')).toBe(0);
     dm = await client(srv.base, roomId, dmToken);

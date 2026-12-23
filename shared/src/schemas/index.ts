@@ -126,6 +126,7 @@ export const schemas = {
   cardGive: z.object({ ...base, characterId: id, kind: z.enum(['YELLOW', 'RED']), reason: z.string().trim().max(200).default('') }),
   cardRevoke: z.object({ ...base, sanctionId: id, note: z.string().trim().max(200).default('') }),
   cardClearAll: z.object({ ...base }),
+  cardClearHistory: z.object({ ...base, characterId: id }),
   soundPlay: z.object({ ...base, effect: z.enum(['whistle', 'goal']) }),
 };
 
