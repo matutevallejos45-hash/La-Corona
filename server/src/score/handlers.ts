@@ -18,6 +18,17 @@ function resolveScorer(c: Ctx, scorerCharacterId: string | null, scorerName: str
   return { scorerCharacterId: null, scorerName: name.slice(0, 80) };
 }
 
+/** Asistencia opcional: un personaje de la sala, un nombre escrito, o nada. No puede ser el mismo autor del gol. */
+function resolveAssist(c: Ctx, scorerCharacterId: string | null, assistCharacterId: string | null, assistName: string) {
+  if (assistCharacterId) {
+    const ch = c.room.characters.get(assistCharacterId);
+    if (!ch) throw new UserError('El personaje de la asistencia no existe en esta partida.');
+    if (ch.id === scorerCharacterId) throw new UserError('El autor del gol no puede darse la asistencia a sí mismo.');
+    return { assistCharacterId: ch.id, assistName: `${ch.name} ${ch.surname}`.trim() };
+  }
+  return { assistCharacterId: null, assistName: assistName.trim().slice(0, 80) };
+}
+
 function emitScoreboard(c: Ctx) {
   c.io.to(c.room.id).emit('scoreboard', c.room.scoreboard);
 }
@@ -42,11 +53,12 @@ export function registerScoreHandlers(socket: AppSocket, ctx: () => Ctx | null, 
     requireDM(c.me);
     if (c.room.scoreboard.goals.length >= MAX_GOALS) throw new UserError('Se alcanzó el máximo de goles registrados.');
     const scorer = resolveScorer(c, d.scorerCharacterId, d.scorerName);
-    const row = await c.persistence.run(c.room.id, () => prisma.goal.create({ data: { id: newId(), roomId: c.room.id, team: d.team, ...scorer } }));
+    const assist = resolveAssist(c, scorer.scorerCharacterId, d.assistCharacterId, d.assistName);
+    const row = await c.persistence.run(c.room.id, () => prisma.goal.create({ data: { id: newId(), roomId: c.room.id, team: d.team, ...scorer, ...assist } }));
     const goal = toGoalView(row);
     c.room.scoreboard = { ...c.room.scoreboard, goals: [...c.room.scoreboard.goals, goal] };
     emitScoreboard(c);
-    audit(c, 'goal.add', { goalId: goal.id, team: goal.team, scorer: goal.scorerName });
+    audit(c, 'goal.add', { goalId: goal.id, team: goal.team, scorer: goal.scorerName, assist: goal.assistName });
     return goal;
   });
 
@@ -54,11 +66,12 @@ export function registerScoreHandlers(socket: AppSocket, ctx: () => Ctx | null, 
     requireDM(c.me);
     if (!c.room.scoreboard.goals.some((g) => g.id === d.goalId)) throw new UserError('El gol no existe.');
     const scorer = resolveScorer(c, d.scorerCharacterId, d.scorerName);
-    const row = await c.persistence.run(c.room.id, () => prisma.goal.update({ where: { id: d.goalId }, data: { team: d.team, ...scorer } }));
+    const assist = resolveAssist(c, scorer.scorerCharacterId, d.assistCharacterId, d.assistName);
+    const row = await c.persistence.run(c.room.id, () => prisma.goal.update({ where: { id: d.goalId }, data: { team: d.team, ...scorer, ...assist } }));
     const goal = toGoalView(row);
     c.room.scoreboard = { ...c.room.scoreboard, goals: c.room.scoreboard.goals.map((g) => (g.id === goal.id ? goal : g)) };
     emitScoreboard(c);
-    audit(c, 'goal.update', { goalId: goal.id, team: goal.team, scorer: goal.scorerName });
+    audit(c, 'goal.update', { goalId: goal.id, team: goal.team, scorer: goal.scorerName, assist: goal.assistName });
     return goal;
   });
 

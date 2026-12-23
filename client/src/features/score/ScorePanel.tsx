@@ -15,6 +15,8 @@ export function ScorePanel({ state, room }: { state: RoomState; room: RoomApi })
   const [homeName, setHomeName] = useState(sb.homeName);
   const [awayName, setAwayName] = useState(sb.awayName);
   const [editing, setEditing] = useState<GoalView | null>(null);
+  // Reinicia el formulario después de cada gol (así la asistencia no se repite sin querer).
+  const [formKey, setFormKey] = useState(0);
   const teamName = (t: TeamSide) => (t === 'HOME' ? sb.homeName : sb.awayName);
   const result = (r: { ok: boolean; error?: string }, msg: string) => (r.ok ? toast(msg) : toast(r.error ?? 'Error', 'error'));
 
@@ -55,7 +57,7 @@ export function ScorePanel({ state, room }: { state: RoomState; room: RoomApi })
 
       {isDM && (
         <GoalForm
-          key={editing?.id ?? 'new'}
+          key={editing?.id ?? `new-${formKey}`}
           state={state}
           goal={editing}
           onCancel={() => setEditing(null)}
@@ -63,11 +65,16 @@ export function ScorePanel({ state, room }: { state: RoomState; room: RoomApi })
             const ev = editing ? 'goal:update' : 'goal:add';
             void room.send(ev, editing ? { ...g, goalId: editing.id } : g).then((r) => {
               result(r, editing ? 'Gol corregido.' : '¡Gol registrado!');
-              if (r.ok) setEditing(null);
+              if (r.ok) {
+                setEditing(null);
+                setFormKey((k) => k + 1);
+              }
             });
           }}
         />
       )}
+
+      <ScorerTable state={state} />
 
       <h3 className="section-title">Goles ({sb.goals.length})</h3>
       {sb.goals.length === 0 && <p className="muted small">Todavía no hay goles.</p>}
@@ -75,7 +82,10 @@ export function ScorePanel({ state, room }: { state: RoomState; room: RoomApi })
         {sb.goals.map((g) => (
           <li key={g.id} className={editing?.id === g.id ? 'on' : ''}>
             <span className={`goal-side ${g.team === 'HOME' ? 'home' : 'away'}`}>{teamName(g.team)}</span>
-            <span className="goal-scorer">⚽ {g.scorerName}</span>
+            <span className="goal-scorer">
+              ⚽ {g.scorerName}
+              {g.assistName && <small className="goal-assist"> · Asist.: {g.assistName}</small>}
+            </span>
             <time className="muted small">{time(g.createdAt)}</time>
             {isDM && (
               <span className="goal-actions">
@@ -111,20 +121,29 @@ export function ScorePanel({ state, room }: { state: RoomState; room: RoomApi })
   );
 }
 
-function GoalForm({ state, goal, onSubmit, onCancel }: { state: RoomState; goal: GoalView | null; onSubmit: (g: { team: TeamSide; scorerCharacterId: string | null; scorerName: string }) => void; onCancel: () => void }) {
+function GoalForm({ state, goal, onSubmit, onCancel }: { state: RoomState; goal: GoalView | null; onSubmit: (g: { team: TeamSide; scorerCharacterId: string | null; scorerName: string; assistCharacterId: string | null; assistName: string }) => void; onCancel: () => void }) {
   const sb = state.scoreboard;
   const [team, setTeam] = useState<TeamSide>(goal?.team ?? 'HOME');
   const [scorer, setScorer] = useState<string>(goal ? (goal.scorerCharacterId ?? '__free') : (state.characters[0]?.id ?? '__free'));
   const [free, setFree] = useState(goal && !goal.scorerCharacterId ? goal.scorerName : '');
+  const [assist, setAssist] = useState<string>(goal ? (goal.assistCharacterId ?? (goal.assistName ? '__free' : '__none')) : '__none');
+  const [assistFree, setAssistFree] = useState(goal && !goal.assistCharacterId ? goal.assistName : '');
   const names = new Map(state.participants.map((p) => [p.id, p.displayName]));
-  const valid = scorer !== '__free' || free.trim().length > 0;
+  const sameAsScorer = assist !== '__none' && assist !== '__free' && assist === scorer;
+  const valid = (scorer !== '__free' || free.trim().length > 0) && (assist !== '__free' || assistFree.trim().length > 0) && !sameAsScorer;
   return (
     <form
       className="card stack"
       onSubmit={(e) => {
         e.preventDefault();
         if (!valid) return;
-        onSubmit({ team, scorerCharacterId: scorer === '__free' ? null : scorer, scorerName: scorer === '__free' ? free.trim() : '' });
+        onSubmit({
+          team,
+          scorerCharacterId: scorer === '__free' ? null : scorer,
+          scorerName: scorer === '__free' ? free.trim() : '',
+          assistCharacterId: assist === '__free' || assist === '__none' ? null : assist,
+          assistName: assist === '__free' ? assistFree.trim() : '',
+        });
       }}
     >
       <h3 className="section-title">{goal ? 'Corregir gol' : 'Registrar gol'}</h3>
@@ -153,6 +172,25 @@ function GoalForm({ state, goal, onSubmit, onCancel }: { state: RoomState; goal:
           <input value={free} maxLength={80} placeholder="Ej.: Shidou (NPC)" onChange={(e) => setFree(e.target.value)} autoFocus />
         </label>
       )}
+      <label>
+        Asistencia (opcional)
+        <select value={assist} onChange={(e) => setAssist(e.target.value)}>
+          <option value="__none">Sin asistencia</option>
+          {state.characters.map((c) => (
+            <option key={c.id} value={c.id} disabled={c.id === scorer}>
+              {c.name} {c.surname} ({names.get(c.ownerParticipantId ?? '') ?? 'sin jugador'})
+            </option>
+          ))}
+          <option value="__free">Otro (escribir nombre)…</option>
+        </select>
+      </label>
+      {assist === '__free' && (
+        <label>
+          Nombre de quien asistió
+          <input value={assistFree} maxLength={80} placeholder="Ej.: Shidou (NPC)" onChange={(e) => setAssistFree(e.target.value)} />
+        </label>
+      )}
+      {sameAsScorer && <small className="danger">El autor del gol no puede darse la asistencia a sí mismo.</small>}
       <div className="row-gap">
         <button className="btn btn-gold" disabled={!valid}>
           {goal ? 'Guardar corrección' : '+ Gol'}
@@ -164,5 +202,48 @@ function GoalForm({ state, goal, onSubmit, onCancel }: { state: RoomState; goal:
         )}
       </div>
     </form>
+  );
+}
+
+/** Goles y asistencias por jugador (se cuentan a partir de los goles registrados). */
+function ScorerTable({ state }: { state: RoomState }) {
+  const rows = new Map<string, { name: string; goals: number; assists: number }>();
+  const key = (id: string | null, name: string) => id ?? `n:${name.toLowerCase()}`;
+  for (const g of state.scoreboard.goals) {
+    const k = key(g.scorerCharacterId, g.scorerName);
+    const r = rows.get(k) ?? { name: g.scorerName, goals: 0, assists: 0 };
+    r.goals++;
+    rows.set(k, r);
+    if (g.assistName) {
+      const ka = key(g.assistCharacterId, g.assistName);
+      const a = rows.get(ka) ?? { name: g.assistName, goals: 0, assists: 0 };
+      a.assists++;
+      rows.set(ka, a);
+    }
+  }
+  const list = [...rows.values()].sort((a, b) => b.goals - a.goals || b.assists - a.assists || a.name.localeCompare(b.name));
+  if (!list.length) return null;
+  return (
+    <section>
+      <h3 className="section-title">Goles y asistencias</h3>
+      <table className="scorer-table">
+        <thead>
+          <tr>
+            <th>Jugador</th>
+            <th title="Goles">⚽ Goles</th>
+            <th title="Asistencias">🅰 Asist.</th>
+          </tr>
+        </thead>
+        <tbody>
+          {list.map((r) => (
+            <tr key={r.name}>
+              <td>{r.name}</td>
+              <td>{r.goals}</td>
+              <td>{r.assists}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   );
 }

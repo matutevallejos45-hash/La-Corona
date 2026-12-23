@@ -122,5 +122,5 @@ export function toSanctionView(s: Sanction): SanctionView {
 }
 
 export function toGoalView(g: Goal) {
-  return { id: g.id, team: g.team, scorerCharacterId: g.scorerCharacterId, scorerName: g.scorerName, createdAt: g.createdAt.toISOString() };
+  return { id: g.id, team: g.team, scorerCharacterId: g.scorerCharacterId, scorerName: g.scorerName, assistCharacterId: g.assistCharacterId, assistName: g.assistName, createdAt: g.createdAt.toISOString() };
 }

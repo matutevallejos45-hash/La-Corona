@@ -250,6 +250,9 @@ model Goal {
   scorerCharacterId String?
   /// Nombre del autor guardado al registrar (se conserva aunque se borre el personaje).
   scorerName        String   @db.VarChar(170)
+  /// Asistencia opcional: personaje de la sala (sin clave foránea) o nombre escrito por el DM. Vacío = sin asistencia.
+  assistCharacterId String?
+  assistName        String   @default("") @db.VarChar(170)
   createdAt         DateTime @default(now())
 
   room      GameRoom   @relation(fields: [roomId], references: [id], onDelete: Cascade)

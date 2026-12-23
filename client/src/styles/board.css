@@ -269,3 +269,8 @@
 }
 .cards-section .row-gap { flex-wrap: nowrap; gap: 6px; }
 .cards-section .row-gap .btn { flex: 1 1 auto; padding-left: 8px; padding-right: 8px; font-size: 11px; white-space: nowrap; }
+.goal-assist { color: var(--muted); font-size: 12px; }
+.scorer-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.scorer-table th { text-align: left; font: 700 11px/1 var(--head); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.scorer-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.scorer-table th:not(:first-child), .scorer-table td:not(:first-child) { text-align: center; width: 70px; font-variant-numeric: tabular-nums; }

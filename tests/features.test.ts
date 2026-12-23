@@ -64,6 +64,22 @@ describe.skipIf(!DB)('nuevas funcionalidades', () => {
       expect((await dm.emit('goal:remove', { actionId: nextAid(), goalId })).ok).toBe(true);
       await p1.waitFor('scoreboard', (s) => s.goals.length === 1);
     });
+    it('asistencia opcional: personaje, nombre libre o ninguna; no puede ser el mismo autor', async () => {
+      const r = await dm.emit('goal:add', { actionId: nextAid(), team: 'HOME', scorerCharacterId: samuelId, assistCharacterId: leoId });
+      expect(r.ok).toBe(true);
+      expect(r.data).toMatchObject({ scorerName: 'Samuel Ríos', assistCharacterId: leoId, assistName: 'Leo Vega' });
+      expect((await dm.emit('goal:add', { actionId: nextAid(), team: 'HOME', scorerCharacterId: samuelId, assistCharacterId: samuelId })).ok).toBe(false);
+      expect((await p1.emit('goal:update', { actionId: nextAid(), goalId: r.data.id, team: 'HOME', scorerCharacterId: samuelId })).ok).toBe(false);
+      const u = await dm.emit('goal:update', { actionId: nextAid(), goalId: r.data.id, team: 'HOME', scorerCharacterId: samuelId, assistName: 'Bachira (NPC)' });
+      expect(u.data).toMatchObject({ assistCharacterId: null, assistName: 'Bachira (NPC)' });
+      const sb = await p2.waitFor('scoreboard', (x) => x.goals.some((g: any) => g.assistName === 'Bachira (NPC)'));
+      expect(sb.goals.find((g: any) => g.id === r.data.id).assistName).toBe('Bachira (NPC)');
+      const n = await dm.emit('goal:update', { actionId: nextAid(), goalId: r.data.id, team: 'HOME', scorerCharacterId: samuelId });
+      expect(n.data).toMatchObject({ assistCharacterId: null, assistName: '' });
+      expect((await dm.emit('goal:remove', { actionId: nextAid(), goalId: r.data.id })).ok).toBe(true);
+      await p1.waitFor('scoreboard', (x) => x.goals.length === 1);
+    });
+
     it('la otra sala no recibe el marcador', () => {
       expect(other.events.some((e) => e.name === 'scoreboard')).toBe(false);
     });

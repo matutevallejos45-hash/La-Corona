@@ -131,6 +131,9 @@ export interface GoalView {
   team: TeamSide;
   scorerCharacterId: string | null;
   scorerName: string;
+  /** Asistencia opcional ('' = sin asistencia). */
+  assistCharacterId: string | null;
+  assistName: string;
   createdAt: string;
 }
 
