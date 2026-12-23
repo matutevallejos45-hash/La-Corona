@@ -14,6 +14,7 @@
  *     "rolls": [{ "id": string, "dice": [d10,d10,d10], "droppedIndex": 0..2, "total": number }] × 6,
  *     "assignment": { SPEED: rollId, DEFENSE: rollId, ... },
  *     "adjustments": { SPEED: number, ... },
+ *     "levelUps": [{ "level": 2..20, "points": { SPEED: number, ... } }] (opcional; fichas nuevas),
  *     "skills": [skillId] (máx. 3),
  *     "narrative": { historia, gustos, disgustos, conexiones, objetivos, arma },
  *     "completed": boolean
@@ -21,7 +22,8 @@
  *   "calculado": { ... solo lectura, NO se usa: se recalcula aquí ... }
  * }
  *
- * El valor de cada atributo = total de la tirada asignada + ajuste, limitado a 0–100.
+ * El valor de cada atributo = total de la tirada asignada + puntos de subida de nivel + ajuste,
+ * limitado a 0–100 (igual que statValue() del creador).
  * El JSON no contiene imagen ni avatar.
  */
 import { ATTRIBUTES, MAX_PROFICIENT_SKILLS, NARRATIVE_FIELDS, SKILLS_BY_ID, type Attribute, type NarrativeKey } from '../constants/game';
@@ -32,6 +34,8 @@ export const SUPPORTED_SCHEMA_VERSIONS = [1];
 export const MAX_IMPORT_BYTES = 200 * 1024;
 const MAX_TEXT = 20000;
 const MAX_NAME = 80;
+/** Puntos que da cada subida de nivel en el creador (POINTS_PER_LEVEL). */
+export const LEVEL_UP_POINTS = 10;
 
 export interface StatRoll {
   id: string;
@@ -42,6 +46,8 @@ export interface StatRoll {
 
 export interface StatDetail {
   base: number;
+  /** Puntos ganados al subir de nivel (levelUps). */
+  growth: number;
   adjustment: number;
   value: number;
 }
@@ -146,6 +152,33 @@ export function parseCreatorJson(input: string | unknown): ImportResult {
 
   const assignment = isObj(c.assignment) ? c.assignment : {};
   const adjustments = isObj(c.adjustments) ? c.adjustments : {};
+  // Puntos de subida de nivel (fichas exportadas antes de esta función no los traen).
+  const growth = Object.fromEntries(ATTRIBUTES.map((a) => [a, 0])) as Record<Attribute, number>;
+  if (c.levelUps !== undefined && !Array.isArray(c.levelUps)) errors.push('Las subidas de nivel no son válidas.');
+  const seenLevels = new Set<number>();
+  for (const lu of Array.isArray(c.levelUps) ? c.levelUps : []) {
+    const lvl = isObj(lu) ? Number(lu.level) : NaN;
+    const pts = isObj(lu) && isObj(lu.points) ? lu.points : null;
+    if (!Number.isInteger(lvl) || lvl < 2 || lvl > 20 || !pts) {
+      errors.push('Hay una subida de nivel con datos inválidos.');
+      continue;
+    }
+    if (lvl > level) errors.push(`Hay puntos de la subida al nivel ${lvl}, pero el personaje es nivel ${level}.`);
+    if (seenLevels.has(lvl)) errors.push(`La subida al nivel ${lvl} aparece dos veces.`);
+    seenLevels.add(lvl);
+    let sum = 0;
+    for (const a of ATTRIBUTES) {
+      const n = Number(pts[a] ?? 0);
+      if (!Number.isInteger(n) || n < 0) {
+        errors.push(`Los puntos de ${a} en la subida al nivel ${lvl} no son válidos.`);
+        continue;
+      }
+      growth[a] += n;
+      sum += n;
+    }
+    if (sum > LEVEL_UP_POINTS) errors.push(`La subida al nivel ${lvl} reparte ${sum} puntos (máximo ${LEVEL_UP_POINTS}).`);
+  }
+
   const used = new Set<string>();
   const stats = {} as StatValues;
   const statDetails = {} as Record<Attribute, StatDetail>;
@@ -162,9 +195,9 @@ export function parseCreatorJson(input: string | unknown): ImportResult {
     const adj = Number(adjRaw);
     if (!Number.isFinite(adj)) errors.push(`El ajuste de ${a} no es un número.`);
     const adjustment = Number.isFinite(adj) ? Math.round(adj) : 0;
-    const value = clampStat(roll.total + adjustment);
+    const value = clampStat(roll.total + growth[a] + adjustment);
     stats[a] = value;
-    statDetails[a] = { base: roll.total, adjustment: value - roll.total, value };
+    statDetails[a] = { base: roll.total, growth: growth[a], adjustment: value - roll.total - growth[a], value };
   }
 
   const skillsRaw = Array.isArray(c.skills) ? c.skills : [];

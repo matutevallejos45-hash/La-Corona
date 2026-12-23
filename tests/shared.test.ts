@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { modifierFor, parseCreatorJson, parseFormula, proficiencyBonus, rankFor, SKILLS } from '@shared/index';
 
 const samuel = readFileSync(new URL('./fixtures/samuel.json', import.meta.url), 'utf8');
+// Exportado con el código real del creador después de dos subidas de nivel (3 → 5).
+const samuelLvl = readFileSync(new URL('./fixtures/samuel-levelup.json', import.meta.url), 'utf8');
 
 describe('reglas de La Corona', () => {
   it('rangos', () => {
@@ -61,6 +63,36 @@ describe('importador del JSON del creador', () => {
   it('rechaza archivos que no son del creador', () => {
     expect(parseCreatorJson('{"hola":1}').ok).toBe(false);
     expect(parseCreatorJson('no json').ok).toBe(false);
+  });
+});
+
+describe('subidas de nivel del creador (levelUps)', () => {
+  it('suma los puntos de nivel igual que el creador', () => {
+    const r = parseCreatorJson(samuelLvl);
+    if (!r.ok) throw new Error(r.errors.join(' '));
+    expect(r.character.level).toBe(5);
+    expect(r.character.stats).toEqual({ SPEED: 45, DEFENSE: 45, PASS: 51, DRIBBLE: 59, SHOOT: 43, OFFENSE: 45 });
+    expect(r.character.statDetails.SPEED).toEqual({ base: 39, growth: 6, adjustment: 0, value: 45 });
+    // Coincide con la sección "calculado" que exporta el creador.
+    const calc = JSON.parse(samuelLvl).calculado.estadisticas;
+    for (const [a, v] of Object.entries(r.character.stats)) expect(v).toBe(calc[a].valor);
+  });
+  it('las fichas viejas sin levelUps siguen funcionando', () => {
+    const d = JSON.parse(samuel);
+    delete d.character.levelUps;
+    expect(parseCreatorJson(JSON.stringify(d)).ok).toBe(true);
+  });
+  it('rechaza subidas manipuladas', () => {
+    const bad = (f: (c: any) => void) => {
+      const d = JSON.parse(samuelLvl);
+      f(d.character);
+      return parseCreatorJson(JSON.stringify(d)).ok;
+    };
+    expect(bad((c) => (c.levelUps[0].points.SPEED = 30))).toBe(false); // más de 10 puntos
+    expect(bad((c) => (c.levelUps[0].points.SPEED = -2))).toBe(false);
+    expect(bad((c) => (c.levelUps[1].level = 9))).toBe(false); // nivel mayor al del personaje
+    expect(bad((c) => (c.levelUps[1].level = c.levelUps[0].level))).toBe(false); // repetida
+    expect(bad((c) => (c.levelUps = 'x'))).toBe(false);
   });
 });
 
