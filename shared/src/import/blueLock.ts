@@ -15,6 +15,7 @@
  *     "assignment": { SPEED: rollId, DEFENSE: rollId, ... },
  *     "adjustments": { SPEED: number, ... },
  *     "levelUps": [{ "level": 2..20, "points": { SPEED: number, ... } }] (opcional; fichas nuevas),
+ *     "trainings": [{ "points": { SPEED: 0..8, ... } (1 o 2 estadísticas), "maestro": string, "date": "AAAA-MM-DD" }] (opcional),
  *     "skills": [skillId] (máx. 3),
  *     "narrative": { historia, gustos, disgustos, conexiones, objetivos, arma },
  *     "completed": boolean
@@ -22,7 +23,7 @@
  *   "calculado": { ... solo lectura, NO se usa: se recalcula aquí ... }
  * }
  *
- * El valor de cada atributo = total de la tirada asignada + puntos de subida de nivel + ajuste,
+ * El valor de cada atributo = total de la tirada asignada + puntos de subida de nivel + entrenamientos + ajuste,
  * limitado a 0–100 (igual que statValue() del creador).
  * El JSON no contiene imagen ni avatar.
  */
@@ -34,8 +35,18 @@ export const SUPPORTED_SCHEMA_VERSIONS = [1];
 export const MAX_IMPORT_BYTES = 200 * 1024;
 const MAX_TEXT = 20000;
 const MAX_NAME = 80;
-/** Puntos que da cada subida de nivel en el creador (POINTS_PER_LEVEL). */
-export const LEVEL_UP_POINTS = 10;
+/**
+ * Puntos que da cada subida de nivel en el creador (LEVEL_RULES de src/domain/progression.ts).
+ * Si el máster habilita un nivel nuevo en el creador, agregalo acá con sus puntos.
+ */
+export const LEVEL_UP_POINTS: Readonly<Record<number, number>> = { 2: 10, 3: 12 };
+/** Niveles que todavía no están en la tabla: tope generoso (solo para frenar archivos manipulados). */
+const UNKNOWN_LEVEL_MAX_POINTS = 20;
+export const levelUpPoints = (level: number) => Math.max(10, LEVEL_UP_POINTS[level] ?? UNKNOWN_LEVEL_MAX_POINTS);
+/** Entrenamiento: hasta 8 puntos en 1 o 2 estadísticas (TRAINING_POINTS / TRAINING_STAT_COUNT). */
+export const TRAINING_POINTS = 8;
+export const TRAINING_STAT_COUNT = 2;
+const MAX_TRAININGS = 200;
 
 export interface StatRoll {
   id: string;
@@ -48,6 +59,8 @@ export interface StatDetail {
   base: number;
   /** Puntos ganados al subir de nivel (levelUps). */
   growth: number;
+  /** Puntos ganados con entrenamientos (trainings). */
+  training?: number;
   adjustment: number;
   value: number;
 }
@@ -176,8 +189,34 @@ export function parseCreatorJson(input: string | unknown): ImportResult {
       growth[a] += n;
       sum += n;
     }
-    if (sum > LEVEL_UP_POINTS) errors.push(`La subida al nivel ${lvl} reparte ${sum} puntos (máximo ${LEVEL_UP_POINTS}).`);
+    // Las fichas viejas daban 10 puntos por nivel; el creador las sigue aceptando.
+    const max = levelUpPoints(lvl);
+    if (sum > max) errors.push(`La subida al nivel ${lvl} reparte ${sum} puntos (máximo ${max}).`);
   }
+
+  // Entrenamientos: pueden pasar el límite del nivel; el valor final igual queda en 0–100.
+  const training = Object.fromEntries(ATTRIBUTES.map((a) => [a, 0])) as Record<Attribute, number>;
+  if (c.trainings !== undefined && !Array.isArray(c.trainings)) errors.push('Los entrenamientos no son válidos.');
+  const trainings = Array.isArray(c.trainings) ? c.trainings : [];
+  if (trainings.length > MAX_TRAININGS) errors.push(`Demasiados entrenamientos (máximo ${MAX_TRAININGS}).`);
+  trainings.slice(0, MAX_TRAININGS).forEach((t, i) => {
+    const pts = isObj(t) && isObj(t.points) ? t.points : null;
+    if (!pts) {
+      errors.push(`El entrenamiento ${i + 1} no tiene puntos válidos.`);
+      return;
+    }
+    let used = 0;
+    for (const a of ATTRIBUTES) {
+      const n = Number(pts[a] ?? 0);
+      if (!Number.isInteger(n) || n < 0 || n > TRAINING_POINTS) {
+        errors.push(`El entrenamiento ${i + 1} da ${String(pts[a]).slice(0, 10)} puntos a ${a} (máximo ${TRAINING_POINTS}).`);
+        continue;
+      }
+      if (n > 0) used++;
+      training[a] += n;
+    }
+    if (used > TRAINING_STAT_COUNT) errors.push(`El entrenamiento ${i + 1} sube ${used} estadísticas (máximo ${TRAINING_STAT_COUNT}).`);
+  });
 
   const used = new Set<string>();
   const stats = {} as StatValues;
@@ -195,9 +234,9 @@ export function parseCreatorJson(input: string | unknown): ImportResult {
     const adj = Number(adjRaw);
     if (!Number.isFinite(adj)) errors.push(`El ajuste de ${a} no es un número.`);
     const adjustment = Number.isFinite(adj) ? Math.round(adj) : 0;
-    const value = clampStat(roll.total + growth[a] + adjustment);
+    const value = clampStat(roll.total + growth[a] + training[a] + adjustment);
     stats[a] = value;
-    statDetails[a] = { base: roll.total, growth: growth[a], adjustment: value - roll.total - growth[a], value };
+    statDetails[a] = { base: roll.total, growth: growth[a], training: training[a], adjustment: value - roll.total - growth[a] - training[a], value };
   }
 
   const skillsRaw = Array.isArray(c.skills) ? c.skills : [];

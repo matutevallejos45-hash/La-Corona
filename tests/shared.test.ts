@@ -5,6 +5,8 @@ import { modifierFor, parseCreatorJson, parseFormula, proficiencyBonus, rankFor,
 const samuel = readFileSync(new URL('./fixtures/samuel.json', import.meta.url), 'utf8');
 // Exportado con el código real del creador después de dos subidas de nivel (3 → 5).
 const samuelLvl = readFileSync(new URL('./fixtures/samuel-levelup.json', import.meta.url), 'utf8');
+// Creador actual: nivel 1 → 3 (10 + 12 puntos) y 3 entrenamientos (DRIBBLE pasa el límite de 80).
+const samuelTrain = readFileSync(new URL('./fixtures/samuel-entrenado.json', import.meta.url), 'utf8');
 
 describe('reglas de La Corona', () => {
   it('rangos', () => {
@@ -72,7 +74,7 @@ describe('subidas de nivel del creador (levelUps)', () => {
     if (!r.ok) throw new Error(r.errors.join(' '));
     expect(r.character.level).toBe(5);
     expect(r.character.stats).toEqual({ SPEED: 45, DEFENSE: 45, PASS: 51, DRIBBLE: 59, SHOOT: 43, OFFENSE: 45 });
-    expect(r.character.statDetails.SPEED).toEqual({ base: 39, growth: 6, adjustment: 0, value: 45 });
+    expect(r.character.statDetails.SPEED).toEqual({ base: 39, growth: 6, training: 0, adjustment: 0, value: 45 });
     // Coincide con la sección "calculado" que exporta el creador.
     const calc = JSON.parse(samuelLvl).calculado.estadisticas;
     for (const [a, v] of Object.entries(r.character.stats)) expect(v).toBe(calc[a].valor);
@@ -93,6 +95,36 @@ describe('subidas de nivel del creador (levelUps)', () => {
     expect(bad((c) => (c.levelUps[1].level = 9))).toBe(false); // nivel mayor al del personaje
     expect(bad((c) => (c.levelUps[1].level = c.levelUps[0].level))).toBe(false); // repetida
     expect(bad((c) => (c.levelUps = 'x'))).toBe(false);
+  });
+});
+
+describe('nivel 3 con 12 puntos y entrenamientos', () => {
+  it('acepta la subida de 12 puntos y suma los entrenamientos igual que el creador', () => {
+    const r = parseCreatorJson(samuelTrain);
+    if (!r.ok) throw new Error(r.errors.join(' '));
+    expect(r.character.level).toBe(3);
+    const calc = JSON.parse(samuelTrain).calculado.estadisticas;
+    for (const [a, v] of Object.entries(r.character.stats)) expect(v).toBe(calc[a].valor);
+    expect(r.character.stats.DRIBBLE).toBe(88);
+    expect(r.character.statDetails.DRIBBLE).toMatchObject({ growth: 9, training: 24, value: 88 });
+  });
+  it('rechaza entrenamientos o subidas manipulados', () => {
+    const bad = (f: (c: any) => void) => {
+      const d = JSON.parse(samuelTrain);
+      f(d.character);
+      return parseCreatorJson(JSON.stringify(d)).ok;
+    };
+    expect(bad((c) => (c.trainings[0].points.DRIBBLE = 9))).toBe(false); // más de 8
+    expect(bad((c) => (c.trainings[0].points.SPEED = 4))).toBe(false); // 3 estadísticas
+    expect(bad((c) => (c.trainings[0].points.SHOOT = -1))).toBe(false);
+    expect(bad((c) => (c.trainings = {}))).toBe(false);
+    expect(bad((c) => (c.levelUps[1].points.OFFENSE = 1))).toBe(false); // 13 puntos en nivel 3
+    expect(bad((c) => (c.levelUps[0].points.OFFENSE = 1))).toBe(false); // 11 puntos en nivel 2
+    // Sin el entrenamiento, el valor baja: los puntos se cuentan de verdad.
+    const d = JSON.parse(samuelTrain);
+    d.character.trainings = [];
+    const r = parseCreatorJson(JSON.stringify(d));
+    expect(r.ok && r.character.stats.DRIBBLE).toBe(64);
   });
 });
 
