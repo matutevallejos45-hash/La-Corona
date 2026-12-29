@@ -128,6 +128,31 @@ describe('nivel 3 con 12 puntos y entrenamientos', () => {
   });
 });
 
+describe('nivel 4: 12 puntos y una competencia más', () => {
+  const lvl4 = (f?: (c: any) => void) => {
+    const d = JSON.parse(samuelTrain);
+    d.character.nivel = 4;
+    d.character.levelUps.push({ level: 4, points: { SPEED: 4, DEFENSE: 4, PASS: 0, DRIBBLE: 0, SHOOT: 4, OFFENSE: 0 }, skill: 'pase-corto' });
+    d.character.skills = [...d.character.skills, SKILLS.find((k) => !d.character.skills.includes(k.id))!.id];
+    f?.(d.character);
+    return parseCreatorJson(JSON.stringify(d));
+  };
+  it('acepta nivel 4 con 12 puntos y 4 Skills (ignora el campo "skill" de la subida)', () => {
+    const r = lvl4();
+    if (!r.ok) throw new Error(r.errors.join(' '));
+    expect(r.character.level).toBe(4);
+    expect(r.character.skills).toHaveLength(4);
+    expect(r.character.stats.SPEED).toBe(48 + 4);
+  });
+  it('nivel 3 sigue con máximo 3 Skills; nivel 4 no pasa de 4 ni de 12 puntos', () => {
+    const d = JSON.parse(samuelTrain);
+    d.character.skills.push(SKILLS.find((k) => !d.character.skills.includes(k.id))!.id);
+    expect(parseCreatorJson(JSON.stringify(d)).ok).toBe(false);
+    expect(lvl4((c) => c.skills.push(SKILLS.find((k) => !c.skills.includes(k.id))!.id)).ok).toBe(false);
+    expect(lvl4((c) => (c.levelUps[2].points.OFFENSE = 1)).ok).toBe(false);
+  });
+});
+
 describe('fórmulas de dados', () => {
   it('acepta 2d6+3, 3d10-2, d100 y combinaciones', () => {
     expect(parseFormula('2d6+3')).toMatchObject({ ok: true, formula: { constant: 3, normalized: '2d6+3' } });

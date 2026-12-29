@@ -14,9 +14,9 @@
  *     "rolls": [{ "id": string, "dice": [d10,d10,d10], "droppedIndex": 0..2, "total": number }] × 6,
  *     "assignment": { SPEED: rollId, DEFENSE: rollId, ... },
  *     "adjustments": { SPEED: number, ... },
- *     "levelUps": [{ "level": 2..20, "points": { SPEED: number, ... } }] (opcional; fichas nuevas),
+ *     "levelUps": [{ "level": 2..20, "points": { SPEED: number, ... }, "skill"?: skillId }] (opcional; "skill" se ignora: cuenta "skills"),
  *     "trainings": [{ "points": { SPEED: 0..8, ... } (1 o 2 estadísticas), "maestro": string, "date": "AAAA-MM-DD" }] (opcional),
- *     "skills": [skillId] (máx. 3),
+ *     "skills": [skillId] (máx. 3; 4 desde el nivel 4),
  *     "narrative": { historia, gustos, disgustos, conexiones, objetivos, arma },
  *     "completed": boolean
  *   },
@@ -27,7 +27,7 @@
  * limitado a 0–100 (igual que statValue() del creador).
  * El JSON no contiene imagen ni avatar.
  */
-import { ATTRIBUTES, MAX_PROFICIENT_SKILLS, NARRATIVE_FIELDS, SKILLS_BY_ID, type Attribute, type NarrativeKey } from '../constants/game';
+import { ATTRIBUTES, NARRATIVE_FIELDS, maxSkillsFor, SKILLS_BY_ID, type Attribute, type NarrativeKey } from '../constants/game';
 import { clampLevel, clampStat, type StatValues } from '../rules';
 
 export const CREATOR_FORMAT = 'bluelock-5e-character';
@@ -39,7 +39,7 @@ const MAX_NAME = 80;
  * Puntos que da cada subida de nivel en el creador (LEVEL_RULES de src/domain/progression.ts).
  * Si el máster habilita un nivel nuevo en el creador, agregalo acá con sus puntos.
  */
-export const LEVEL_UP_POINTS: Readonly<Record<number, number>> = { 2: 10, 3: 12 };
+export const LEVEL_UP_POINTS: Readonly<Record<number, number>> = { 2: 10, 3: 12, 4: 12 };
 /** Niveles que todavía no están en la tabla: tope generoso (solo para frenar archivos manipulados). */
 const UNKNOWN_LEVEL_MAX_POINTS = 20;
 export const levelUpPoints = (level: number) => Math.max(10, LEVEL_UP_POINTS[level] ?? UNKNOWN_LEVEL_MAX_POINTS);
@@ -248,7 +248,8 @@ export function parseCreatorJson(input: string | unknown): ImportResult {
     }
     if (!skills.includes(s)) skills.push(s);
   }
-  if (skills.length > MAX_PROFICIENT_SKILLS) errors.push(`Máximo ${MAX_PROFICIENT_SKILLS} Skills (la ficha tiene ${skills.length}).`);
+  const maxSkills = maxSkillsFor(level);
+  if (skills.length > maxSkills) errors.push(`Máximo ${maxSkills} Skills en nivel ${level} (la ficha tiene ${skills.length}).`);
 
   const narrative = isObj(c.narrative) ? c.narrative : {};
   const nar = {} as Record<NarrativeKey, string>;

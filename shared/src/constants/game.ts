@@ -11,6 +11,9 @@ export const STAT_MAX = 100;
 export const LEVEL_MIN = 1;
 export const LEVEL_MAX = 20;
 export const MAX_PROFICIENT_SKILLS = 3;
+/** Niveles que dan una competencia (Skill) extra en el creador. Nivel 4: +1 (total 4). */
+export const EXTRA_SKILL_LEVELS: readonly number[] = [4];
+export const maxSkillsFor = (level: number) => MAX_PROFICIENT_SKILLS + EXTRA_SKILL_LEVELS.filter((l) => level >= l).length;
 
 export interface SkillDef {
   id: string;
